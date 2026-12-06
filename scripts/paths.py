@@ -1,0 +1,25 @@
+"""
+Centralized Path Configuration for Image Manipulation Suite
+===========================================================
+Provides absolute paths to project directories (scripts, config, models, 
+and user projects) regardless of the current working directory.
+"""
+
+import os
+
+SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(SCRIPTS_DIR)
+
+CONFIG_DIR = os.path.join(PROJECT_ROOT, "config")
+MODELS_DIR = os.path.join(PROJECT_ROOT, "models")
+PROJECTS_DIR = os.path.join(PROJECT_ROOT, "projects")
+DOCS_DIR = os.path.join(PROJECT_ROOT, "docs")
+
+COLORS_JSON_PATH = os.path.join(CONFIG_DIR, "colors.json")
+PIPELINES_JSON_PATH = os.path.join(CONFIG_DIR, "pipelines.json")
+YUNET_MODEL_PATH = os.path.join(MODELS_DIR, "face_detection_yunet_2023mar.onnx")
+
+def ensure_base_dirs():
+    """Ensures core project folders exist."""
+    for folder in (CONFIG_DIR, MODELS_DIR, PROJECTS_DIR):
+        os.makedirs(folder, exist_ok=True)

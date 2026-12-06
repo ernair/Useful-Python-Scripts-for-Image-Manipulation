@@ -25,14 +25,13 @@ import math
 import json
 import click
 from PIL import Image, ImageOps, ImageColor
+from paths import COLORS_JSON_PATH
 
 def load_color_presets():
-    """Loads custom color presets from 'colors.json' if available."""
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    json_path = os.path.join(script_dir, 'colors.json')
-    if os.path.exists(json_path):
+    """Loads custom color presets from 'colors.json' in the config directory."""
+    if os.path.exists(COLORS_JSON_PATH):
         try:
-            with open(json_path, 'r', encoding='utf-8') as f:
+            with open(COLORS_JSON_PATH, 'r', encoding='utf-8') as f:
                 data = json.load(f)
                 return {k.strip().lower(): str(v).strip() for k, v in data.items() if isinstance(v, str)}
         except Exception:

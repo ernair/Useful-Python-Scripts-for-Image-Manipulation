@@ -27,13 +27,16 @@ import shlex
 import subprocess
 import click
 
+from paths import PIPELINES_JSON_PATH
+
 def get_script_dir():
     """Returns the directory where batch_pipeline.py is located."""
     return os.path.dirname(os.path.abspath(__file__))
 
 def get_pipelines_path():
-    """Returns the absolute path to 'pipelines.json'."""
-    return os.path.join(get_script_dir(), 'pipelines.json')
+    """Returns the absolute path to 'pipelines.json' in the config directory."""
+    return PIPELINES_JSON_PATH
+
 
 def load_pipelines():
     """Loads saved workflows from 'pipelines.json', creating a starter file if missing."""

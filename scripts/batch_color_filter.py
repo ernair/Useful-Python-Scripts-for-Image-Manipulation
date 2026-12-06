@@ -25,11 +25,11 @@ import os
 import json
 import click
 from PIL import Image, ImageOps, ImageColor
+from paths import COLORS_JSON_PATH
 
 def get_json_path():
-    """Returns the absolute path to 'colors.json' located next to the script."""
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(script_dir, 'colors.json')
+    """Returns the absolute path to 'colors.json' in the config directory."""
+    return COLORS_JSON_PATH
 
 def load_color_presets():
     """Loads custom color presets from 'colors.json' located next to the script."""

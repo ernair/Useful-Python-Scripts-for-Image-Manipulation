@@ -23,52 +23,23 @@ Examples:
 """
 
 import os
-import urllib.request
 import cv2
 import numpy as np
 import click
 from PIL import Image
-import subprocess 
-
+from paths import YUNET_MODEL_PATH, MODELS_DIR
+ 
 MODEL_FILENAME = "face_detection_yunet_2023mar.onnx"
-MODEL_URL = (
-    "https://"
-    "://githubusercontent.com"
-    "opencv/opencv_zoo/main/models/face_detection_yunet/"
-    + MODEL_FILENAME
-)
 
 def ensure_yunet_model():
-    """Checks for a valid YuNet ONNX model next to the script and downloads it via curl if missing."""
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    model_path = os.path.join(script_dir, MODEL_FILENAME)
+    """Checks for a valid YuNet ONNX model in the models directory."""
+    os.makedirs(MODELS_DIR, exist_ok=True)
+    model_path = YUNET_MODEL_PATH
     
-    is_valid = False
-    if os.path.exists(model_path) and os.path.getsize(model_path) > 100000:
-        with open(model_path, 'rb') as f:
-            if not f.read(64).lstrip().startswith(b'<'):
-                is_valid = True
-
-    if not is_valid:
-        if os.path.exists(model_path):
-            os.remove(model_path)
-        click.secho(f"Downloading YuNet ONNX face detection model ({MODEL_FILENAME})...", fg='cyan')
-        try:
-            # Use system curl (built into Windows 10/11, macOS, Linux) to bypass Python urllib proxy issues
-            cmd = ["curl", "-L", "-f", "-s", "-o", model_path, MODEL_URL]
-            res = subprocess.run(cmd)
-            
-            if res.returncode != 0 or not os.path.exists(model_path) or os.path.getsize(model_path) < 100000:
-                if os.path.exists(model_path):
-                    os.remove(model_path)
-                raise click.ClickException(
-                    f"Auto-download failed. Please place '{MODEL_FILENAME}' manually in the script folder."
-                )
-            click.secho("Model downloaded successfully!", fg='green')
-        except Exception as e:
-            if os.path.exists(model_path):
-                os.remove(model_path)
-            raise click.ClickException(str(e))
+    if not os.path.exists(model_path) or os.path.getsize(model_path) < 100000:
+        raise click.ClickException(
+            f"ONNX model '{MODEL_FILENAME}' not found in '{MODELS_DIR}'. Please place it there first."
+        )
             
     return model_path
 
