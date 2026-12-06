@@ -2,4 +2,5 @@ script test enviroment/
 projects/*
 !projects/.gitkeep
 __pycache__/
+database/*.db
 
