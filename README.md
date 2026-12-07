@@ -1,11 +1,12 @@
 # Useful Python Scripts for Image Manipulation
 
-A collection of 17 modern, lightweight Python command-line tools designed to automate image background removal, transparent PNG/WebP exporting, raster format conversion, aspect-ratio squaring, WebP optimization, image compositing, watermarking, color grading, EXIF metadata stripping, grid collage creation, smart object trimming, workflow pipeline automation, smart file renaming, image quality enhancement, automated AI face blurring, Windows cursor & theme generation, and high-quality Windows Icon (`.ico`) generation. 
+A collection of 18 modern, lightweight Python command-line tools designed to automate image background removal, transparent PNG/WebP exporting, raster format conversion, aspect-ratio squaring, WebP optimization, image compositing, watermarking, color grading, EXIF metadata stripping, grid collage creation, smart object trimming, workflow pipeline automation, smart file renaming, image quality enhancement, automated AI face blurring, Windows cursor & theme generation, SQLite script vault recovery, and high-quality Windows Icon (`.ico`) generation. 
 
 All scripts utilize the **Click** library for clean CLI argument parsing, automated input validation, and colorful terminal outputs. Background removal tools rely on a smart mathematical **Color to Alpha** algorithm (similar to GIMP and Photoshop) to smoothly convert solid black or white backgrounds into alpha transparency—perfect for neon graphics, sci-fi desktop themes, and logos without leaving jagged edges.
 
 ## Features
 - **Modern CLI Architecture:** Built 100% on the `click` library for robust argument parsing, built-in `--help` menus, and native terminal coloring.
+- **SQLite Script Vault & Recovery (`scripts_backup.db`):** Back up all scripts into a local SQLite database (`batch_database_recovery.py`), verify SHA256 integrity (`--status`), and restore missing or modified tools in one command (`--restore`).
 - **Windows Cursor & Theme Generator:** Convert single images or complete icon sets into `.cur` cursor files (`batch_cursor.py`) with automatic click-hotspot detection, Color-to-Alpha background removal, and one-click Windows `install.inf` theme packaging.
 - **Automated AI Face Blurring & Pixelation:** Detect human faces automatically via OpenCV's YuNet ONNX deep learning model (`batch_faceblur.py`) and obscure them with feathered oval masks (`--shape oval`), sharp rectangles (`--shape rect`), or mosaic pixelation (`--pixelate`).
 - **Image Quality Enhancement:** Adjust sharpness, contrast, brightness, and color saturation (`batch_enhance.py`) across single images or full directories while preserving alpha transparency.
@@ -215,9 +216,22 @@ python batch_cursor.py crosshair.png --size 48 --hotspot 24 24
 python batch_cursor.py all --theme "Neon Theme" --size 32 -b black
 ```
 
+### 18. `batch_database_recovery.py` (SQLite Script Vault & Recovery Manager)
+Backs up all Python scripts in `scripts/` into a local SQLite database (`database/scripts_backup.db`) and maintains a JSON inventory (`config/scripts_manifest.json`). Allows instant SHA256 integrity checks (`--status`) and one-command restoration (`--restore`) if any tool is accidentally deleted or modified.
+```bash
+python batch_database_recovery.py [--backup | --status | --restore TARGET] [-f]
+
+# Examples:
+python batch_database_recovery.py --backup
+python batch_database_recovery.py --status
+python batch_database_recovery.py --restore batch_trim.py
+python batch_database_recovery.py --restore missing
+```
+
 
 
 ## 📚 Additional Documentation & Config
-- **`pipelines.json`**: External JSON configuration file storing reusable multi-step image processing workflows for `batch_pipeline.py`.
-- **`colors.json`**: External JSON configuration file storing customizable hex color presets for `batch_color_filter.py` and `batch_grid.py`.
-- **`Digital_Image_File_Formats_Guide.pdf`**: A reference guide explaining the technical differences between major Raster (`PNG`, `JPG`, `WebP`, `ICO`, `BMP`, `TIFF`, `GIF`) and Vector (`SVG`, `AI`, `EPS`) image formats.
+- **`config/scripts_manifest.json` & `database/scripts_backup.db`**: Automated JSON inventory and local SQLite snapshot database managed by `batch_database_recovery.py`.
+- **`config/pipelines.json`**: External JSON configuration file storing reusable multi-step image processing workflows for `batch_pipeline.py`.
+- **`config/colors.json`**: External JSON configuration file storing customizable hex color presets for `batch_color_filter.py` and `batch_grid.py`.
+- **`docs/Digital_Image_File_Formats_Guide.pdf`**: A reference guide explaining the technical differences between major Raster (`PNG`, `JPG`, `WebP`, `ICO`, `BMP`, `TIFF`, `GIF`) and Vector (`SVG`, `AI`, `EPS`) image formats.
