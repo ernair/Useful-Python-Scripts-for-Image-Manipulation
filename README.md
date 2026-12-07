@@ -1,13 +1,12 @@
 # Useful Python Scripts for Image Manipulation
 
-# Useful Python Scripts for Image Manipulation
-
-A collection of 16 modern, lightweight Python command-line tools designed to automate image background removal, transparent PNG/WebP exporting, raster format conversion, aspect-ratio squaring, WebP optimization, image compositing, watermarking, color grading, EXIF metadata stripping, grid collage creation, smart object trimming, workflow pipeline automation, smart file renaming, image quality enhancement, automated AI face blurring, and high-quality Windows Icon (`.ico`) generation. 
+A collection of 17 modern, lightweight Python command-line tools designed to automate image background removal, transparent PNG/WebP exporting, raster format conversion, aspect-ratio squaring, WebP optimization, image compositing, watermarking, color grading, EXIF metadata stripping, grid collage creation, smart object trimming, workflow pipeline automation, smart file renaming, image quality enhancement, automated AI face blurring, Windows cursor & theme generation, and high-quality Windows Icon (`.ico`) generation. 
 
 All scripts utilize the **Click** library for clean CLI argument parsing, automated input validation, and colorful terminal outputs. Background removal tools rely on a smart mathematical **Color to Alpha** algorithm (similar to GIMP and Photoshop) to smoothly convert solid black or white backgrounds into alpha transparency—perfect for neon graphics, sci-fi desktop themes, and logos without leaving jagged edges.
 
 ## Features
 - **Modern CLI Architecture:** Built 100% on the `click` library for robust argument parsing, built-in `--help` menus, and native terminal coloring.
+- **Windows Cursor & Theme Generator:** Convert single images or complete icon sets into `.cur` cursor files (`batch_cursor.py`) with automatic click-hotspot detection, Color-to-Alpha background removal, and one-click Windows `install.inf` theme packaging.
 - **Automated AI Face Blurring & Pixelation:** Detect human faces automatically via OpenCV's YuNet ONNX deep learning model (`batch_faceblur.py`) and obscure them with feathered oval masks (`--shape oval`), sharp rectangles (`--shape rect`), or mosaic pixelation (`--pixelate`).
 - **Image Quality Enhancement:** Adjust sharpness, contrast, brightness, and color saturation (`batch_enhance.py`) across single images or full directories while preserving alpha transparency.
 - **Smart Bulk File Renaming:** Sanitize filenames (`--clean`), apply zero-padded sequential numbering (`--prefix`), or replace text strings (`--replace`) with safe two-pass renaming and `--dry-run` previewing.
@@ -204,6 +203,17 @@ python batch_faceblur.py small_group.jpg -c 0.5
 > The script attempts to download the required YuNet neural network file (~227 KB) automatically on its first run. If your network, proxy, or firewall blocks the auto-download, open the official OpenCV Zoo model page in your browser:  
 > https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx  
 > Click **Download raw file** and place the downloaded `.onnx` file in the same folder as `batch_faceblur.py`.
+
+### 17. `batch_cursor.py` (Windows Cursor `.cur` & Theme Installer Generator)
+Converts single images or entire folders (`all`) into Windows `.cur` cursor files with automatic click-hotspot detection, Color-to-Alpha background removal (`-b`), and smart margin trimming. When run in `all` mode, automatically generates a Windows right-click `install.inf` theme installer bundling all mapped cursor roles.
+```bash
+python batch_cursor.py <target_input> [-s SIZE] [-b black|white|none] [--no-trim] [--hotspot X Y] [--theme NAME] [-f]
+
+# Examples:
+python batch_cursor.py arrow.jpg
+python batch_cursor.py crosshair.png --size 48 --hotspot 24 24
+python batch_cursor.py all --theme "Neon Theme" --size 32 -b black
+```
 
 
 
