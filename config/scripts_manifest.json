@@ -1,120 +1,120 @@
 {
-    "manifest_updated": "2026-12-07 17:27:03",
+    "manifest_updated": "2026-12-07 19:24:26",
     "total_scripts": 19,
     "scripts": {
         "batch_color_filter.py": {
             "description": "Batch & Single Color Filter (Monochrome Tint & Cyberpunk Duotone via Click)",
             "sha256": "ed66b13663d6316bbc569b7149012d105087a4a6cf5f5d4bfcecc2d03f9967d5",
             "size_bytes": 11718,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_compress.py": {
             "description": "Batch WebP Image Compressor (Single & Bulk Optimizer via Click)",
             "sha256": "e55c63bbc616748d1dd96cf51774f376709ee09fe351925b1ac202e6653343e7",
             "size_bytes": 5511,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_convert.py": {
             "description": "Batch & Single Raster Image Format Converter (via Click)",
             "sha256": "f9bcab745e8467e3bd7f335d2d25b688f6dc1d59ecc197fc8ec1c4e384b30510",
             "size_bytes": 6937,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_crop_resize.py": {
             "description": "Smart Center-Crop Resizer (Single & Bulk Perfect Square Creator via Click)",
             "sha256": "f0229db79fc31b2a0e04268c2156e23003f6845c46cc84080a3fe64d09add3f4",
             "size_bytes": 6068,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_cursor.py": {
             "description": "Batch & Single Windows Cursor (.cur) & Theme Installer Generator (via Click)",
             "sha256": "cb143e60ef1e6377c546e754d5cc6960048f7909f95aa787d29eb29a9b2232ab",
             "size_bytes": 12931,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_database_recovery.py": {
             "description": "SQLite Script Vault & Recovery Manager (via Click & sqlite3)",
             "sha256": "9a0d4c585823c1f0cb47cf2ea710dbe8aa42430e2d67ca19b920fd43ba0636c6",
             "size_bytes": 10128,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_enhance.py": {
             "description": "Batch & Single Image Quality Enhancer (via Click)",
             "sha256": "c38cb829f4158c33a5bb413c04ef6d280b1237cae4c069c3533e248d8daee065",
             "size_bytes": 6559,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_faceblur.py": {
             "description": "Batch & Single Automated AI Face Blur / Pixelate Tool (via Click & OpenCV YuNet)",
             "sha256": "e034dd4e884a7b237671c09ab9b275f942f7545fe7687cb4a42abbad1488c29f",
             "size_bytes": 10055,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_grid.py": {
             "description": "Batch Image Grid & Contact Sheet Generator (via Click)",
             "sha256": "1b1f4262dd7cbef7af2ce9bd250bee9f4b033dd73eb992535f0b4d1088e3b368",
             "size_bytes": 8336,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_ico.py": {
             "description": "Batch & Single ICO Generator (Optional Color to Alpha + Multi-Res ICO via Click)",
             "sha256": "8d2fe51e25b3fd83a6ed98e3eb3b631f2291855874cf5a426c42a2a0f54c32c9",
             "size_bytes": 6522,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_overlay.py": {
             "description": "Batch Image Overlay Compositor (Two-Way Single & Bulk Merger via Click)",
             "sha256": "fb615cbc53e4feebf9b20bd454cd123ec97734bc47440050a682d7721c292e98",
             "size_bytes": 8409,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_pad_resize.py": {
             "description": "Smart Padded Resizer (Single & Bulk Aspect-Ratio Preserver via Click)",
             "sha256": "0e450e8b802417e0bacaa04da0dee93086ad05dd801b910136475fe8f6cff32f",
             "size_bytes": 5554,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_pipeline.py": {
             "description": "Batch & Single Workflow Pipeline Runner (via Click)",
             "sha256": "7ecf103b0cde86e2bcf38418ceea13d88f3acb9db72dca5f33798ea8260dd573",
             "size_bytes": 13707,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_remove_bg.py": {
             "description": "Batch & Single Background Remover (Color to Alpha PNG/WebP Exporter via Click)",
             "sha256": "a9029c12a7528625cc570b407cee74d547443fab641f8119d8e36daf5c76e3a3",
             "size_bytes": 6314,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_rename.py": {
             "description": "Batch & Single Image Smart File Renamer (via Click)",
             "sha256": "6d994b90edea182263af9fa9553c45035b4a08a726888237e0fe1f1bb3905605",
             "size_bytes": 6965,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_strip_exif.py": {
             "description": "Batch & Single EXIF Metadata Inspector & Stripper (via Click)",
             "sha256": "330042ce1fc09f2e1ef803630f8c8df77a355ae30f7b34a17b8adb1df6f3338a",
             "size_bytes": 8202,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_trim.py": {
             "description": "Batch & Single Smart Image Trimmer & Scaler (via Click)",
             "sha256": "967e90b465cce5da2c30ca6d48fd9d96e92856e451cd03a7ce02fd27d4240e7f",
             "size_bytes": 10638,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "batch_watermark.py": {
             "description": "Batch & Single Image Watermarker (Text & Logo Stamping via Click)",
             "sha256": "b35190962046b6384ec5e34ade935fe83061c4bb6d22bc5c0b5c558263d1e563",
             "size_bytes": 11495,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "last_backed_up": "2026-12-07 19:24:26"
         },
         "paths.py": {
             "description": "Centralized Path Configuration for Image Manipulation Suite",
-            "sha256": "517cd1d34eb7941b56c633e1403c983bf54ca571951da46c7527fd53d534335f",
-            "size_bytes": 1164,
-            "last_backed_up": "2026-12-07 17:27:03"
+            "sha256": "60a42c37b55147c8b4c060b63cb3651a8ae36322073764a4caf7a243a15f93b6",
+            "size_bytes": 1235,
+            "last_backed_up": "2026-12-07 19:24:26"
         }
     }
 }
