@@ -1,0 +1,74 @@
+{
+    "batch_remove_bg": {
+        "alias": "Background Remover (Color to Alpha)",
+        "category": "Background & Transparency"
+    },
+    "batch_trim": {
+        "alias": "Smart Object Trimmer",
+        "category": "Background & Transparency"
+    },
+    "batch_crop_resize": {
+        "alias": "Center-Crop Square Resizer",
+        "category": "Resize & Crop"
+    },
+    "batch_pad_resize": {
+        "alias": "Aspect-Ratio Padded Resizer",
+        "category": "Resize & Crop"
+    },
+    "batch_color_filter": {
+        "alias": "Color Grading & Duotone Filter",
+        "category": "Color & Effects"
+    },
+    "batch_enhance": {
+        "alias": "Sharpness & Quality Enhancer",
+        "category": "Color & Effects"
+    },
+    "batch_faceblur": {
+        "alias": "AI Face Blur & Pixelate",
+        "category": "Color & Effects"
+    },
+    "batch_watermark": {
+        "alias": "Text & Logo Watermarker",
+        "category": "Color & Effects"
+    },
+    "batch_overlay": {
+        "alias": "Two-Way Image Compositor",
+        "category": "Color & Effects"
+    },
+    "batch_grid": {
+        "alias": "Grid & Contact Sheet Builder",
+        "category": "Color & Effects"
+    },
+    "batch_convert": {
+        "alias": "Raster Format Exporter",
+        "category": "Format & Packaging"
+    },
+    "batch_compress": {
+        "alias": "WebP Size Optimizer",
+        "category": "Format & Packaging"
+    },
+    "batch_ico": {
+        "alias": "Windows Icon (.ico) Generator",
+        "category": "Format & Packaging"
+    },
+    "batch_cursor": {
+        "alias": "Windows Cursor (.cur) & Theme Builder",
+        "category": "Format & Packaging"
+    },
+    "batch_strip_exif": {
+        "alias": "EXIF & GPS Privacy Stripper",
+        "category": "Automation & System"
+    },
+    "batch_rename": {
+        "alias": "Smart Batch File Renamer",
+        "category": "Automation & System"
+    },
+    "batch_pipeline": {
+        "alias": "Workflow Pipeline Runner",
+        "category": "Automation & System"
+    },
+    "batch_database_recovery": {
+        "alias": "SQLite Script Vault & Recovery",
+        "category": "Automation & System"
+    }
+}

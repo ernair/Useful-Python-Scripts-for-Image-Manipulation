@@ -13,6 +13,8 @@ from PyQt6.QtWidgets import (
     QLabel,
     QPushButton,
     QListWidget,
+    QListWidgetItem,
+    QComboBox,
     QFrame,
     QSplitter,
     QStatusBar,
@@ -21,6 +23,7 @@ from PyQt6.QtCore import Qt
 from gui.theme_manager import ThemeManager
 from gui.setup_dialog import SetupDialog
 from gui.batch_engine import DynamicBatchEngine
+from PyQt6.QtWidgets import QAbstractItemView
 
 
 class USIMMainWindow(QMainWindow):
@@ -30,6 +33,7 @@ class USIMMainWindow(QMainWindow):
         super().__init__()
         self.theme_manager = ThemeManager()
         self.engine = DynamicBatchEngine()
+
         self.setWindowTitle("USIM Studio — Image Manipulation Suite")
         self.resize(1280, 800)
         self.setMinimumSize(960, 620)
@@ -50,13 +54,27 @@ class USIMMainWindow(QMainWindow):
         """Opens the Appearance & Font Setup dialog."""
         dialog = SetupDialog(self.theme_manager, self.apply_current_theme, parent=self)
         dialog.exec()
-        
-    def _on_tool_selected(self, tool_name):
-        """Displays the selected tool's documentation in the center panel."""
-        meta = self.engine.get_tool_metadata(tool_name)
-        if meta:
-            self.preview_placeholder.setText(f"{meta['filename']}\n\n{meta['help']}")
 
+    def _populate_tool_list(self, category="All Tools"):
+        """Refreshes the right-hand tool list with human-readable aliases for the chosen category."""
+        self.tool_list.clear()
+        for tool_key, alias_name in self.engine.get_tools_by_category(category):
+            item = QListWidgetItem(alias_name)
+            item.setData(Qt.ItemDataRole.UserRole, tool_key)
+            self.tool_list.addItem(item)
+
+    def _on_tool_selected(self, current_item, previous_item):
+        """Displays the selected tool's alias, category, script filename, and docs."""
+        if not current_item:
+            return
+        tool_key = current_item.data(Qt.ItemDataRole.UserRole)
+        meta = self.engine.get_tool_metadata(tool_key)
+        if meta:
+            self.preview_placeholder.setText(
+                f"{meta['alias']}\n"
+                f"Category: {meta['category']}  |  Script: {meta['filename']}\n\n"
+                f"{meta['help']}"
+            )
 
     def _init_ui(self):
         central_widget = QWidget()
@@ -110,6 +128,7 @@ class USIMMainWindow(QMainWindow):
         left_title.setObjectName("SectionTitle")
 
         self.file_list = QListWidget()
+        self.file_list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.btn_add_files = QPushButton("+ Add Images")
         self.btn_clear_files = QPushButton("Clear List")
 
@@ -146,11 +165,20 @@ class USIMMainWindow(QMainWindow):
         right_title = QLabel("Tools & Pipelines")
         right_title.setObjectName("SectionTitle")
 
+        self.category_combo = QComboBox()
+        self.category_combo.addItems(self.engine.get_categories())
+        self.category_combo.currentTextChanged.connect(self._populate_tool_list)
+
         self.tool_list = QListWidget()
+        self.tool_list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.tool_list.currentItemChanged.connect(self._on_tool_selected)
+        self._populate_tool_list("All Tools")
+
         self.btn_run_action = QPushButton("Run Selected Tool")
         self.btn_run_action.setObjectName("PrimaryButton")
 
         right_layout.addWidget(right_title)
+        right_layout.addWidget(self.category_combo)
         right_layout.addWidget(self.tool_list)
         right_layout.addWidget(self.btn_run_action)
 
@@ -160,9 +188,6 @@ class USIMMainWindow(QMainWindow):
         splitter.setSizes([300, 640, 340])
 
         root_layout.addWidget(splitter, stretch=1)
-        
-        self.tool_list.addItems(self.engine.get_tool_names())
-        self.tool_list.currentTextChanged.connect(self._on_tool_selected)
 
         # --- STATUS BAR ---
         status_bar = QStatusBar()

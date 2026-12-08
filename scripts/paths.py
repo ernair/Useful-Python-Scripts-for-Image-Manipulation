@@ -23,6 +23,7 @@ DATABASE_DIR = os.path.join(PROJECT_ROOT, "database")
 BACKUP_DB_PATH = os.path.join(DATABASE_DIR, "scripts_backup.db")
 MANIFEST_JSON_PATH = os.path.join(CONFIG_DIR, "scripts_manifest.json")
 GUI_SETTINGS_JSON_PATH = os.path.join(CONFIG_DIR, "gui_settings.json")
+TOOLS_CATALOG_JSON_PATH = os.path.join(CONFIG_DIR, "tools_catalog.json")
 
 
 def ensure_base_dirs():

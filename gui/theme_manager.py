@@ -179,6 +179,26 @@ class ThemeManager:
             background-color: {c['accent']};
             color: #FFFFFF;
         }}
+                QScrollBar:vertical {{
+            background-color: {c['bg_input']};
+            width: 12px;
+            margin: 0px;
+            border-radius: 6px;
+        }}
+        QScrollBar::handle:vertical {{
+            background-color: {c['border']};
+            min-height: 28px;
+            border-radius: 6px;
+        }}
+        QScrollBar::handle:vertical:hover {{
+            background-color: {c['accent']};
+        }}
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+            height: 0px;
+        }}
+        QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
+            background: none;
+        }}
         QStatusBar {{
             background-color: {c['bg_input']};
             color: {c['text_muted']};

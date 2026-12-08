@@ -1,30 +1,73 @@
 """
 USIM Studio - Dynamic Batch Engine Implementation (Facade Pattern)
 ==================================================================
-Concrete implementation of ImageEngineInterface. Dynamically imports all 
-'batch_*.py' modules from the 'scripts/' folder in a loop, extracts their 
-Click CLI options, and provides unified execution methods for the GUI.
+Dynamically imports all 'batch_*.py' modules from 'scripts/', maps them to 
+human-readable aliases and categories via 'config/tools_catalog.json', and 
+exposes metadata and execution methods to the GUI.
 """
 
 import os
 import sys
+import json
 import subprocess
 import importlib.util
 import click
 
-from scripts.paths import SCRIPTS_DIR
+from scripts.paths import SCRIPTS_DIR, CONFIG_DIR, TOOLS_CATALOG_JSON_PATH
 from gui.engine_interface import ImageEngineInterface
 
+DEFAULT_CATALOG = {
+    "batch_remove_bg": {"alias": "Background Remover (Color to Alpha)", "category": "Background & Transparency"},
+    "batch_trim": {"alias": "Smart Object Trimmer", "category": "Background & Transparency"},
+    "batch_crop_resize": {"alias": "Center-Crop Square Resizer", "category": "Resize & Crop"},
+    "batch_pad_resize": {"alias": "Aspect-Ratio Padded Resizer", "category": "Resize & Crop"},
+    "batch_color_filter": {"alias": "Color Grading & Duotone Filter", "category": "Color & Effects"},
+    "batch_enhance": {"alias": "Sharpness & Quality Enhancer", "category": "Color & Effects"},
+    "batch_faceblur": {"alias": "AI Face Blur & Pixelate", "category": "Color & Effects"},
+    "batch_watermark": {"alias": "Text & Logo Watermarker", "category": "Color & Effects"},
+    "batch_overlay": {"alias": "Two-Way Image Compositor", "category": "Color & Effects"},
+    "batch_grid": {"alias": "Grid & Contact Sheet Builder", "category": "Color & Effects"},
+    "batch_convert": {"alias": "Raster Format Exporter", "category": "Format & Packaging"},
+    "batch_compress": {"alias": "WebP Size Optimizer", "category": "Format & Packaging"},
+    "batch_ico": {"alias": "Windows Icon (.ico) Generator", "category": "Format & Packaging"},
+    "batch_cursor": {"alias": "Windows Cursor (.cur) & Theme Builder", "category": "Format & Packaging"},
+    "batch_strip_exif": {"alias": "EXIF & GPS Privacy Stripper", "category": "Automation & System"},
+    "batch_rename": {"alias": "Smart Batch File Renamer", "category": "Automation & System"},
+    "batch_pipeline": {"alias": "Workflow Pipeline Runner", "category": "Automation & System"},
+    "batch_database_recovery": {"alias": "SQLite Script Vault & Recovery", "category": "Automation & System"},
+}
 
 class DynamicBatchEngine(ImageEngineInterface):
     """Concrete Facade engine managing all dynamically loaded batch scripts."""
 
     def __init__(self):
         self.tools = {}
-        # Ensure scripts/ is on sys.path so internal imports (like 'from paths import ...') work cleanly
+        self.catalog = {}
         if SCRIPTS_DIR not in sys.path:
             sys.path.insert(0, SCRIPTS_DIR)
+        self._load_or_init_catalog()
         self.discover_tools()
+
+    def _load_or_init_catalog(self):
+        """Loads alias and category mappings from config/tools_catalog.json."""
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        if not os.path.exists(TOOLS_CATALOG_JSON_PATH):
+            with open(TOOLS_CATALOG_JSON_PATH, "w", encoding="utf-8") as f:
+                json.dump(DEFAULT_CATALOG, f, indent=4)
+            self.catalog = dict(DEFAULT_CATALOG)
+            return
+
+        try:
+            with open(TOOLS_CATALOG_JSON_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            self.catalog = data if isinstance(data, dict) else dict(DEFAULT_CATALOG)
+        except Exception:
+            self.catalog = dict(DEFAULT_CATALOG)
+
+    def _format_fallback_alias(self, tool_key):
+        """Converts 'batch_some_tool' into 'Some Tool' if not listed in JSON."""
+        clean = tool_key[6:] if tool_key.startswith("batch_") else tool_key
+        return clean.replace("_", " ").title()
 
     def discover_tools(self):
         """Scans SCRIPTS_DIR in a loop and dynamically imports every batch_*.py module."""
@@ -42,13 +85,16 @@ class DynamicBatchEngine(ImageEngineInterface):
         for filename in script_files:
             tool_key = os.path.splitext(filename)[0]
             file_path = os.path.join(SCRIPTS_DIR, filename)
+            cat_info = self.catalog.get(tool_key, {})
+            alias = cat_info.get("alias") or self._format_fallback_alias(tool_key)
+            category = cat_info.get("category") or "Other Tools"
+
             try:
                 spec = importlib.util.spec_from_file_location(tool_key, file_path)
                 if spec and spec.loader:
                     module = importlib.util.module_from_spec(spec)
                     spec.loader.exec_module(module)
 
-                    # Locate the @click.command() object inside the loaded module
                     click_cmd = None
                     for attr_val in vars(module).values():
                         if isinstance(attr_val, click.Command):
@@ -57,6 +103,8 @@ class DynamicBatchEngine(ImageEngineInterface):
 
                     self.tools[tool_key] = {
                         "name": tool_key,
+                        "alias": alias,
+                        "category": category,
                         "filename": filename,
                         "path": file_path,
                         "module": module,
@@ -67,8 +115,31 @@ class DynamicBatchEngine(ImageEngineInterface):
                 print(f"[Engine Warning] Could not load '{filename}': {e}")
 
     def get_tool_names(self):
-        """Returns a sorted tuple of all discovered batch tool names."""
+        """Returns a sorted tuple of all discovered batch tool keys."""
         return tuple(sorted(self.tools.keys()))
+
+    def get_categories(self):
+        """Returns a tuple of unique categories starting with 'All Tools'."""
+        preferred_order = (
+            "Background & Transparency",
+            "Resize & Crop",
+            "Color & Effects",
+            "Format & Packaging",
+            "Automation & System",
+        )
+        found = {t["category"] for t in self.tools.values()}
+        ordered = tuple(c for c in preferred_order if c in found)
+        extras = tuple(sorted(c for c in found if c not in preferred_order))
+        return ("All Tools",) + ordered + extras
+
+    def get_tools_by_category(self, category="All Tools"):
+        """Returns tuples of (tool_key, alias_name) filtered by category, sorted by alias."""
+        items = tuple(
+            (key, info["alias"])
+            for key, info in self.tools.items()
+            if category == "All Tools" or info["category"] == category
+        )
+        return tuple(sorted(items, key=lambda pair: pair[1].lower()))
 
     def get_tool_metadata(self, tool_name):
         """Returns structured metadata and Click parameter definitions for a tool."""
@@ -91,6 +162,8 @@ class DynamicBatchEngine(ImageEngineInterface):
 
         return {
             "name": entry["name"],
+            "alias": entry["alias"],
+            "category": entry["category"],
             "filename": entry["filename"],
             "path": entry["path"],
             "help": entry["help"],
