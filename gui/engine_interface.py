@@ -27,6 +27,6 @@ class ImageEngineInterface(ABC):
         pass
 
     @abstractmethod
-    def execute_tool(self, tool_name, working_dir, cli_args, progress_callback=None):
+    def execute_tool(self, tool_name, working_dir, cli_args, progress_callback=None, cancel_event=None):
         """Executes a specific tool inside working_dir with the provided CLI arguments."""
         pass

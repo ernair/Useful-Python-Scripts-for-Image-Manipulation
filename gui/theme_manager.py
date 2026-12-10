@@ -17,8 +17,8 @@ BUILTIN_THEMES = {
         "border": "#362559",
         "accent": "#A855F7",
         "accent_hover": "#9333EA",
-        "text_main": "#F3E8FF",
-        "text_muted": "#A78BFA",
+        "text_main": "#D8B4FE",
+        "text_muted": "#9F7AEA",
         "is_builtin": True,
     },
     "Midnight Cyber (Dark)": {
@@ -179,7 +179,7 @@ class ThemeManager:
             background-color: {c['accent']};
             color: #FFFFFF;
         }}
-                QScrollBar:vertical {{
+        QScrollBar:vertical {{
             background-color: {c['bg_input']};
             width: 12px;
             margin: 0px;
@@ -197,6 +197,26 @@ class ThemeManager:
             height: 0px;
         }}
         QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
+            background: none;
+        }}
+        QScrollBar:horizontal {{
+            background-color: {c['bg_input']};
+            height: 12px;
+            margin: 0px;
+            border-radius: 6px;
+        }}
+        QScrollBar::handle:horizontal {{
+            background-color: {c['border']};
+            min-width: 28px;
+            border-radius: 6px;
+        }}
+        QScrollBar::handle:horizontal:hover {{
+            background-color: {c['accent']};
+        }}
+        QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+            width: 0px;
+        }}
+        QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
             background: none;
         }}
         QStatusBar {{

@@ -142,7 +142,7 @@ class DynamicBatchEngine(ImageEngineInterface):
         return tuple(sorted(items, key=lambda pair: pair[1].lower()))
 
     def get_tool_metadata(self, tool_name):
-        """Returns structured metadata and Click parameter definitions for a tool."""
+        """Returns structured metadata and rich Click parameter definitions for a tool."""
         entry = self.tools.get(tool_name)
         if not entry:
             return None
@@ -151,12 +151,32 @@ class DynamicBatchEngine(ImageEngineInterface):
         cmd = entry.get("command")
         if cmd:
             for param in cmd.params:
+                p_type = param.type
+                choices = tuple(p_type.choices) if isinstance(p_type, click.Choice) else ()
+                min_val = getattr(p_type, "min", None)
+                max_val = getattr(p_type, "max", None)
+
+                if isinstance(p_type, click.IntRange) or p_type is click.INT:
+                    val_kind = "int"
+                elif isinstance(p_type, click.FloatRange) or p_type is click.FLOAT:
+                    val_kind = "float"
+                elif choices:
+                    val_kind = "choice"
+                else:
+                    val_kind = "str"
+
                 params_info = params_info + ({
                     "name": param.name,
                     "param_type": "argument" if isinstance(param, click.Argument) else "option",
                     "opts": tuple(param.opts),
                     "default": param.default,
+                    "required": getattr(param, "required", False),
                     "is_flag": getattr(param, "is_flag", False),
+                    "nargs": getattr(param, "nargs", 1),
+                    "val_kind": val_kind,
+                    "choices": choices,
+                    "min": min_val,
+                    "max": max_val,
                     "help": getattr(param, "help", "") or "",
                 },)
 
@@ -170,8 +190,8 @@ class DynamicBatchEngine(ImageEngineInterface):
             "params": params_info,
         }
 
-    def execute_tool(self, tool_name, working_dir, cli_args, progress_callback=None):
-        """Executes the target batch script inside working_dir and streams log lines."""
+    def execute_tool(self, tool_name, working_dir, cli_args, progress_callback=None, cancel_event=None):
+        """Executes the target batch script inside working_dir, streaming output and supporting cancellation."""
         entry = self.tools.get(tool_name)
         if not entry:
             return False, f"Tool '{tool_name}' is not registered in the engine."
@@ -192,13 +212,25 @@ class DynamicBatchEngine(ImageEngineInterface):
             )
             if process.stdout:
                 for line in process.stdout:
+                    if cancel_event and cancel_event.is_set():
+                        process.terminate()
+                        try:
+                            process.wait(timeout=3)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                        return False, "Operation cancelled by user."
+
                     clean_line = line.rstrip()
                     output_lines = output_lines + (clean_line,)
                     if progress_callback:
                         progress_callback(clean_line)
 
             process.wait()
+            if cancel_event and cancel_event.is_set():
+                return False, "Operation cancelled by user."
+
             success = process.returncode == 0
             return success, "\n".join(output_lines)
         except Exception as e:
             return False, f"Execution error: {e}"
+
