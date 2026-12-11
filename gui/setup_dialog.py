@@ -129,11 +129,17 @@ class SetupDialog(QDialog):
     def _refresh_color_buttons(self):
         for key, btn in self.color_buttons.items():
             hex_val = self.working_colors.get(key, "#000000")
+            qc = QColor(hex_val)
+            # Standard perceived brightness formula (ITU-R BT.601)
+            luminance = 0.299 * qc.red() + 0.587 * qc.green() + 0.114 * qc.blue()
+            text_color = "#0F172A" if luminance > 150 else "#FFFFFF"
+
             btn.setText(hex_val.upper())
             btn.setStyleSheet(
-                f"background-color: {hex_val}; color: #FFFFFF; "
+                f"background-color: {hex_val}; color: {text_color}; "
                 f"border: 1px solid #888888; font-weight: bold;"
             )
+
 
     def _update_delete_button_state(self):
         current = self.theme_combo.currentText()

@@ -118,34 +118,51 @@ class ProjectManager:
         with open(self.project_json_path, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=4)
 
+    def _is_inside_projects_output(self, file_path):
+        """Returns True if file_path resides inside any project's output/ directory."""
+        norm_file = os.path.normcase(os.path.abspath(file_path))
+        norm_projects = os.path.normcase(os.path.abspath(PROJECTS_DIR))
+        if not norm_file.startswith(norm_projects + os.sep):
+            return False
+        rel_parts = os.path.relpath(norm_file, norm_projects).split(os.sep)
+        return "output" in rel_parts or "_scratch_output" in rel_parts
+
     def add_paths(self, paths):
-        """Adds supported image files (or images inside dropped folders) to the virtual queue.
-        Returns the count of newly added unique images.
+        """Adds supported image files to the virtual queue while blocking project output folders.
+        Returns (added_count, blocked_output_count).
         """
         existing_set = {os.path.normcase(p) for p in self.source_files}
         added_count = 0
+        blocked_count = 0
 
         for raw_path in paths:
             norm_p = os.path.normpath(raw_path)
+            candidates = []
+
             if os.path.isdir(norm_p):
+                if self._is_inside_projects_output(norm_p):
+                    blocked_count += 1
+                    continue
                 for entry in sorted(os.listdir(norm_p)):
                     child = os.path.join(norm_p, entry)
                     if os.path.isfile(child) and child.lower().endswith(SUPPORTED_IMAGE_EXTS):
-                        key = os.path.normcase(child)
-                        if key not in existing_set:
-                            self.source_files.append(child)
-                            existing_set.add(key)
-                            added_count += 1
+                        candidates.append(child)
             elif os.path.isfile(norm_p) and norm_p.lower().endswith(SUPPORTED_IMAGE_EXTS):
-                key = os.path.normcase(norm_p)
+                candidates.append(norm_p)
+
+            for cand in candidates:
+                if self._is_inside_projects_output(cand):
+                    blocked_count += 1
+                    continue
+                key = os.path.normcase(cand)
                 if key not in existing_set:
-                    self.source_files.append(norm_p)
+                    self.source_files.append(cand)
                     existing_set.add(key)
                     added_count += 1
 
         if added_count > 0 and self.is_active:
             self.save_project()
-        return added_count
+        return added_count, blocked_count
 
     def remove_file(self, file_path):
         """Removes a single file path from the virtual queue."""

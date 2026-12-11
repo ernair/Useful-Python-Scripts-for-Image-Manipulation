@@ -1,0 +1,25 @@
+{
+    "batch_color_filter": {
+        "tint": "cyberpunk",
+        "duotone": "",
+        "intensity": 85,
+        "add_color": ""
+    },
+    "batch_compress": {
+        "quality": 80
+    },
+    "batch_trim": {
+        "auto_mode": false,
+        "percent": 10,
+        "bg": "black",
+        "padding": 5,
+        "square": true,
+        "restore_size": true
+    },
+    "batch_faceblur": {
+        "shape": "oval",
+        "strength": 1.0,
+        "pixelate": true,
+        "confidence": 0.75
+    }
+}

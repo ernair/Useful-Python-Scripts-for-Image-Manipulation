@@ -40,13 +40,16 @@ from gui.workers import ToolExecutionWorker
 class USIMMainWindow(QMainWindow):
     """Main desktop window for USIM Studio."""
 
+    MAX_UNDO_STEPS = 10
+
     def __init__(self):
         super().__init__()
         self.theme_manager = ThemeManager()
         self.engine = DynamicBatchEngine()
         self.project_mgr = ProjectManager()
         self.active_worker = None
-        self.last_run_created_files = []
+        self.run_history = []  # Stack of dicts: {"tool_alias": str, "files": list}
+        self._active_tool_alias = "Tool Run"
 
         self.setWindowTitle("USIM Studio — Image Manipulation Suite")
         self.resize(1320, 820)
@@ -78,7 +81,9 @@ class USIMMainWindow(QMainWindow):
             return
         try:
             slug = self.project_mgr.create_project(name)
+            self.run_history.clear()
             self._sync_project_ui()
+            self._update_undo_button_ui()
             self.statusBar().showMessage(f"Created new project '{slug}' -> projects/{slug}/output")
         except (ValueError, FileExistsError) as e:
             QMessageBox.warning(self, "Project Error", str(e))
@@ -97,7 +102,9 @@ class USIMMainWindow(QMainWindow):
             return
         try:
             slug = self.project_mgr.load_project(chosen)
+            self.run_history.clear()
             self._sync_project_ui()
+            self._update_undo_button_ui()
             self.statusBar().showMessage(
                 f"Loaded project '{slug}' ({len(self.project_mgr.source_files)} queued image(s))."
             )
@@ -143,12 +150,21 @@ class USIMMainWindow(QMainWindow):
             self._handle_paths_added(paths)
 
     def _handle_paths_added(self, paths):
-        added = self.project_mgr.add_paths(paths)
+        added, blocked = self.project_mgr.add_paths(paths)
         self._sync_project_ui()
+        if blocked > 0:
+            QMessageBox.information(
+                self,
+                "Output Folder Protected",
+                f"Blocked {blocked} file(s) from a project 'output/' directory.\n\n"
+                "To keep source assets and Undo history clean, output files cannot be "
+                "re-added to the source queue. Use 'Workflow Pipeline Runner' to chain multiple steps!",
+            )
         if added > 0:
             self.statusBar().showMessage(f"Added {added} image(s) to queue.")
-        else:
+        elif blocked == 0:
             self.statusBar().showMessage("No new supported images added (duplicates or unsupported files skipped).")
+
 
     def _on_remove_selected_files(self):
         selected_items = self.file_list.selectedItems()
@@ -173,8 +189,7 @@ class USIMMainWindow(QMainWindow):
             self.preview_widget.clear_preview()
             return
         self.preview_widget.show_image(current_item.data(Qt.ItemDataRole.UserRole))
-
-    # --- TOOL CATALOG & EXECUTION HANDLERS ---
+    # --- TOOL CATALOG, EXECUTION & UNDO STACK HANDLERS ---
 
     def _populate_tool_list(self, category="All Tools"):
         self.tool_list.clear()
@@ -191,6 +206,17 @@ class USIMMainWindow(QMainWindow):
             self.tool_desc_label.setText(
                 f"{meta['alias']}  ({meta['filename']} — {meta['category']})\n{meta['help']}"
             )
+
+    def _update_undo_button_ui(self):
+        """Updates the Undo button label and enabled state based on the run history stack."""
+        count = len(self.run_history)
+        if count > 0:
+            latest = self.run_history[-1]
+            self.btn_undo_run.setEnabled(True)
+            self.btn_undo_run.setText(f"↩ Undo: {latest['tool_alias']} ({count} left)")
+        else:
+            self.btn_undo_run.setEnabled(False)
+            self.btn_undo_run.setText("↩ Undo Last Run (Empty)")
 
     def _set_ui_busy_state(self, is_busy):
         """Locks or unlocks controls while a background worker thread is executing."""
@@ -217,7 +243,7 @@ class USIMMainWindow(QMainWindow):
         else:
             self.btn_run_action.setText("▶ Configure & Run Tool")
             self.btn_run_action.setStyleSheet("")
-            self.btn_undo_run.setEnabled(len(self.last_run_created_files) > 0)
+            self._update_undo_button_ui()
 
     def _on_run_or_cancel_clicked(self):
         """Starts tool configuration/execution or cancels an active background worker."""
@@ -256,6 +282,7 @@ class USIMMainWindow(QMainWindow):
             else os.path.join(PROJECTS_DIR, "_scratch_output")
         )
 
+        self._active_tool_alias = meta["alias"]
         self.log_output.clear()
         self.log_output.appendPlainText(f"=== Starting: {meta['alias']} ({len(target_files)} image(s)) ===")
         self.log_output.appendPlainText(f"Output directory: {out_dir}\n")
@@ -275,11 +302,26 @@ class USIMMainWindow(QMainWindow):
         self.active_worker.job_finished.connect(self._on_job_finished)
         self.active_worker.start()
 
+    def _push_run_to_history(self, tool_alias, created_files):
+        """Pushes a completed run onto the bounded Undo stack."""
+        if not created_files:
+            return
+        self.run_history.append({
+            "tool_alias": tool_alias,
+            "files": list(created_files),
+        })
+        if len(self.run_history) > self.MAX_UNDO_STEPS:
+            self.run_history.pop(0)
+        self._update_undo_button_ui()
     def _on_job_finished(self, success, cancelled, summary, created_files):
         """Handles completion or cancellation of the background worker thread."""
         self.active_worker = None
-        self.last_run_created_files = list(created_files)
+        alias = self._active_tool_alias
         self.btn_run_action.setEnabled(True)
+
+        if created_files:
+            self._push_run_to_history(alias, created_files)
+
         self._set_ui_busy_state(False)
 
         if cancelled:
@@ -294,7 +336,7 @@ class USIMMainWindow(QMainWindow):
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 )
                 if reply == QMessageBox.StandardButton.Yes:
-                    self._delete_last_run_files()
+                    self._pop_and_delete_latest_run()
             return
 
         if success:
@@ -307,35 +349,38 @@ class USIMMainWindow(QMainWindow):
             self.log_output.appendPlainText(f"\n[ERROR] {summary}")
             self.statusBar().showMessage("Tool execution finished with errors.")
 
-    def _delete_last_run_files(self):
-        """Deletes all files generated during the most recent run (Undo Last Run)."""
-        if not self.last_run_created_files:
+    def _pop_and_delete_latest_run(self):
+        """Pops the most recent run from the history stack and deletes its generated files."""
+        if not self.run_history:
             return
+        entry = self.run_history.pop()
         deleted = 0
-        for path in self.last_run_created_files:
+        for path in entry["files"]:
             if os.path.exists(path):
                 try:
                     os.remove(path)
                     deleted += 1
                 except Exception:
                     pass
-        self.last_run_created_files.clear()
-        self.btn_undo_run.setEnabled(False)
+        self._update_undo_button_ui()
         self.preview_widget.clear_preview()
-        self.log_output.appendPlainText(f"[Undo] Removed {deleted} file(s) from last run.")
-        self.statusBar().showMessage(f"Undo complete: deleted {deleted} generated file(s).")
+        self.log_output.appendPlainText(
+            f"[Undo] Reverted '{entry['tool_alias']}' — removed {deleted} file(s)."
+        )
+        self.statusBar().showMessage(f"Undo complete: deleted {deleted} file(s) from '{entry['tool_alias']}'.")
 
     def _on_undo_last_run_clicked(self):
-        if not self.last_run_created_files:
+        if not self.run_history or (self.active_worker and self.active_worker.isRunning()):
             return
+        latest = self.run_history[-1]
         reply = QMessageBox.question(
             self,
-            "Undo Last Run",
-            f"Delete {len(self.last_run_created_files)} file(s) generated during the last run?",
+            "Undo Run Step",
+            f"Revert '{latest['tool_alias']}' and delete its {len(latest['files'])} generated file(s)?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if reply == QMessageBox.StandardButton.Yes:
-            self._delete_last_run_files()
+            self._pop_and_delete_latest_run()
 
     def _init_ui(self):
         central_widget = QWidget()
@@ -414,7 +459,7 @@ class USIMMainWindow(QMainWindow):
         left_layout.addWidget(self.file_list)
         left_layout.addLayout(file_btn_row)
 
-        # Center Panel (Preview + Live Output Log)
+        # Center Panel
         center_panel = QFrame()
         center_panel.setObjectName("Panel")
         center_layout = QVBoxLayout(center_panel)
@@ -457,9 +502,10 @@ class USIMMainWindow(QMainWindow):
         self.btn_run_action.setObjectName("PrimaryButton")
         self.btn_run_action.clicked.connect(self._on_run_or_cancel_clicked)
 
-        self.btn_undo_run = QPushButton("↩ Undo Last Run (Delete Outputs)")
+        self.btn_undo_run = QPushButton("↩ Undo Last Run (Empty)")
         self.btn_undo_run.setEnabled(False)
         self.btn_undo_run.clicked.connect(self._on_undo_last_run_clicked)
+        QShortcut(QKeySequence("Ctrl+Z"), self).activated.connect(self._on_undo_last_run_clicked)
 
         right_layout.addWidget(right_title)
         right_layout.addWidget(self.category_combo)

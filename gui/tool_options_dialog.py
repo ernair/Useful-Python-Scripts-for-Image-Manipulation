@@ -2,9 +2,12 @@
 USIM Studio - Dynamic Tool Options Dialog (PyQt6)
 =================================================
 Automatically builds a tailored parameter form from any tool's Click CLI 
-metadata and compiles the exact CLI argument list for background execution.
+metadata, persists user preferences across sessions in 'config/tool_presets.json', 
+and compiles the exact CLI argument list for background execution.
 """
 
+import os
+import json
 from PyQt6.QtWidgets import (
     QDialog,
     QVBoxLayout,
@@ -23,21 +26,70 @@ from PyQt6.QtWidgets import (
     QFileDialog,
 )
 from PyQt6.QtCore import Qt
+from scripts.paths import CONFIG_DIR, TOOL_PRESETS_JSON_PATH
+
+INFO_ONLY_FLAGS = ("list_colors", "inspect", "list_mode", "dry_run")
 
 class ToolOptionsDialog(QDialog):
-    """Dynamic parameter configuration dialog generated from Click command metadata."""
+    """Dynamic parameter configuration dialog with cross-session preset memory."""
 
     def __init__(self, tool_meta, queued_file_count, parent=None):
         super().__init__(parent)
         self.meta = tool_meta
+        self.tool_key = tool_meta["name"]
         self.queued_file_count = queued_file_count
-        self.field_widgets = []  # List of (param_dict, widget_or_tuple)
+        self.field_widgets = []  # List of (param_dict, widget_or_str)
         self.has_force_flag = False
+        self.saved_values = self._load_saved_tool_preset()
 
         self.setWindowTitle(f"Configure Tool — {self.meta['alias']}")
-        self.resize(560, 520)
+        self.resize(570, 560)
         self._init_ui()
         self._update_command_preview()
+
+    def _load_saved_tool_preset(self):
+        """Loads previously saved parameter values for this tool from tool_presets.json."""
+        if not os.path.exists(TOOL_PRESETS_JSON_PATH):
+            return {}
+        try:
+            with open(TOOL_PRESETS_JSON_PATH, "r", encoding="utf-8") as f:
+                all_presets = json.load(f)
+            if isinstance(all_presets, dict):
+                return all_presets.get(self.tool_key, {})
+        except Exception:
+            pass
+        return {}
+
+    def _save_current_tool_preset(self):
+        """Persists current widget values to config/tool_presets.json."""
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        all_presets = {}
+        if os.path.exists(TOOL_PRESETS_JSON_PATH):
+            try:
+                with open(TOOL_PRESETS_JSON_PATH, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    all_presets = data
+            except Exception:
+                pass
+
+        tool_state = {}
+        for param, widget in self.field_widgets:
+            p_name = param["name"]
+            if widget == "all" or p_name in INFO_ONLY_FLAGS:
+                continue
+            if isinstance(widget, QCheckBox):
+                tool_state[p_name] = widget.isChecked()
+            elif isinstance(widget, QComboBox):
+                tool_state[p_name] = widget.currentData()
+            elif isinstance(widget, (QSpinBox, QDoubleSpinBox)):
+                tool_state[p_name] = widget.value()
+            elif isinstance(widget, QLineEdit):
+                tool_state[p_name] = widget.text().strip()
+
+        all_presets[self.tool_key] = tool_state
+        with open(TOOL_PRESETS_JSON_PATH, "w", encoding="utf-8") as f:
+            json.dump(all_presets, f, indent=4)
 
     def _init_ui(self):
         root_layout = QVBoxLayout(self)
@@ -70,7 +122,6 @@ class ToolOptionsDialog(QDialog):
                 self.has_force_flag = True
                 continue
 
-            # Auto-fill target_input with 'all' when running on the virtual image queue
             if p_name == "target_input" and self.queued_file_count > 0:
                 info_lbl = QLabel(f"all  ({self.queued_file_count} queued image(s) in workspace)")
                 info_lbl.setObjectName("MutedText")
@@ -93,6 +144,17 @@ class ToolOptionsDialog(QDialog):
         scroll.setWidget(form_container)
         root_layout.addWidget(scroll, stretch=1)
 
+        # Memory & Reset bar
+        mem_row = QHBoxLayout()
+        self.chk_remember = QCheckBox("Remember settings for future sessions")
+        self.chk_remember.setChecked(True)
+        btn_reset = QPushButton("Reset Defaults")
+        btn_reset.clicked.connect(self._on_reset_defaults)
+        mem_row.addWidget(self.chk_remember)
+        mem_row.addStretch()
+        mem_row.addWidget(btn_reset)
+        root_layout.addLayout(mem_row)
+
         # Live CLI preview
         self.preview_label = QLabel()
         self.preview_label.setObjectName("MutedText")
@@ -107,15 +169,44 @@ class ToolOptionsDialog(QDialog):
         btn_cancel.clicked.connect(self.reject)
         btn_run = QPushButton("▶ Run Tool Now")
         btn_run.setObjectName("PrimaryButton")
-        btn_run.clicked.connect(self.accept)
+        btn_run.clicked.connect(self._on_accept_clicked)
         btn_row.addWidget(btn_cancel)
         btn_row.addWidget(btn_run)
         root_layout.addLayout(btn_row)
+    def _on_accept_clicked(self):
+        if self.chk_remember.isChecked():
+            self._save_current_tool_preset()
+        self.accept()
+
+    def _on_reset_defaults(self):
+        """Resets all widgets back to their original Click default values."""
+        for param, widget in self.field_widgets:
+            if widget == "all":
+                continue
+            default_val = param["default"]
+            if isinstance(widget, QCheckBox):
+                widget.setChecked(False if param["name"] in INFO_ONLY_FLAGS else bool(default_val))
+            elif isinstance(widget, QComboBox):
+                idx = widget.findData(str(default_val)) if default_val is not None else 0
+                widget.setCurrentIndex(max(0, idx))
+            elif isinstance(widget, (QSpinBox, QDoubleSpinBox)):
+                widget.setValue(default_val if default_val is not None else (0 if isinstance(widget, QSpinBox) else 1.0))
+            elif isinstance(widget, QLineEdit):
+                if isinstance(default_val, (list, tuple)):
+                    widget.setText(" ".join(str(x) for x in default_val))
+                else:
+                    widget.setText(str(default_val) if default_val is not None else "")
+        self._update_command_preview()
+
     def _create_widget_for_param(self, param):
-        """Creates an appropriate PyQt6 input widget based on Click parameter type."""
+        """Creates an appropriate PyQt6 input widget pre-populated with saved preset or default."""
+        p_name = param["name"]
+        has_saved = p_name in self.saved_values and p_name not in INFO_ONLY_FLAGS
+        init_val = self.saved_values[p_name] if has_saved else param["default"]
+
         if param["is_flag"]:
             cb = QCheckBox(param["help"] or "Enable")
-            cb.setChecked(bool(param["default"]))
+            cb.setChecked(False if p_name in INFO_ONLY_FLAGS else bool(init_val))
             cb.stateChanged.connect(self._update_command_preview)
             return cb
 
@@ -125,8 +216,10 @@ class ToolOptionsDialog(QDialog):
                 combo.addItem("(None / Default)", None)
             for ch in param["choices"]:
                 combo.addItem(str(ch), str(ch))
-            if param["default"] is not None:
-                combo.setCurrentText(str(param["default"]))
+            if init_val is not None:
+                idx = combo.findData(str(init_val))
+                if idx >= 0:
+                    combo.setCurrentIndex(idx)
             combo.currentIndexChanged.connect(self._update_command_preview)
             return combo
 
@@ -136,7 +229,7 @@ class ToolOptionsDialog(QDialog):
                 param["min"] if param["min"] is not None else -99999,
                 param["max"] if param["max"] is not None else 99999,
             )
-            spin.setValue(int(param["default"]) if param["default"] is not None else 0)
+            spin.setValue(int(init_val) if init_val is not None else 0)
             spin.valueChanged.connect(self._update_command_preview)
             return spin
 
@@ -148,24 +241,22 @@ class ToolOptionsDialog(QDialog):
                 float(param["min"]) if param["min"] is not None else -99999.0,
                 float(param["max"]) if param["max"] is not None else 99999.0,
             )
-            dspin.setValue(float(param["default"]) if param["default"] is not None else 1.0)
+            dspin.setValue(float(init_val) if init_val is not None else 1.0)
             dspin.valueChanged.connect(self._update_command_preview)
             return dspin
 
-        # Default: text input (supports multi-value nargs > 1 separated by spaces)
         line = QLineEdit()
-        if param["default"] is not None:
-            if isinstance(param["default"], (list, tuple)):
-                line.setText(" ".join(str(x) for x in param["default"]))
+        if init_val is not None:
+            if isinstance(init_val, (list, tuple)):
+                line.setText(" ".join(str(x) for x in init_val))
             else:
-                line.setText(str(param["default"]))
+                line.setText(str(init_val))
         elif param["help"]:
             line.setPlaceholderText(param["help"][:65])
         line.textChanged.connect(self._update_command_preview)
         return line
 
     def _wrap_with_browse_if_needed(self, param, widget):
-        """Adds a Browse button next to file-path options like --logo."""
         if param["name"] in ("logo",) and isinstance(widget, QLineEdit):
             container = QWidget()
             h = QHBoxLayout(container)

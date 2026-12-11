@@ -4,6 +4,27 @@ A collection of 18 modern, lightweight Python command-line tools designed to aut
 
 All scripts utilize the **Click** library for clean CLI argument parsing, automated input validation, and colorful terminal outputs. Background removal tools rely on a smart mathematical **Color to Alpha** algorithm (similar to GIMP and Photoshop) to smoothly convert solid black or white backgrounds into alpha transparency—perfect for neon graphics, sci-fi desktop themes, and logos without leaving jagged edges.
 
+## 🖥️ USIM Studio (PyQt6 Desktop GUI)
+
+In addition to standalone CLI usage, the entire 18-tool suite can be launched as a modern PyQt6 desktop application (**USIM Studio**):
+
+```bash
+# Launch via Python
+python main_gui.py
+
+# Or double-click on Windows (launches cleanly without a console window)
+launch_usim.bat
+```
+
+### GUI Highlights
+- **Project-Based Non-Destructive Workflow (`projects/`):** Create or load named projects (`project.json`) with a Drag & Drop virtual image queue. Original source files are never altered; all outputs are written cleanly to `projects/<name>/output/`.
+- **Single-Select & Multi-Select Queue:** Highlight a single image or `Ctrl`-select multiple images to process a subset, or deselect all to batch-process the entire project queue.
+- **Dynamic Tool Configuration & Cross-Session Memory:** Automatically generates parameter forms from each script's Click metadata and remembers your preferred settings across sessions in `config/tool_presets.json`.
+- **Non-Blocking Background Execution & Multi-Step Undo:** Runs jobs asynchronously in a `QThread` with live log streaming, instant cancellation (`⏹ Cancel Job`), and a 10-step `Ctrl + Z` Undo stack.
+- **Live Theme & Font Setup (`⚙ Setup`):** Switch live between *Ultraviolet Neon (Dark)*, *Midnight Cyber (Dark)*, *Studio Daylight (Light)*, or create your own custom color profiles.
+- **Single-Instance Protection:** Prevents accidental duplicate windows and brings the active USIM Studio window to the foreground.
+
+
 ## Features
 - **Modern CLI Architecture:** Built 100% on the `click` library for robust argument parsing, built-in `--help` menus, and native terminal coloring.
 - **SQLite Script Vault & Recovery (`scripts_backup.db`):** Back up all scripts into a local SQLite database (`batch_database_recovery.py`), verify SHA256 integrity (`--status`), and restore missing or modified tools in one command (`--restore`).
@@ -228,10 +249,22 @@ python batch_database_recovery.py --restore batch_trim.py
 python batch_database_recovery.py --restore missing
 ```
 
-
-
 ## 📚 Additional Documentation & Config
 - **`config/scripts_manifest.json` & `database/scripts_backup.db`**: Automated JSON inventory and local SQLite snapshot database managed by `batch_database_recovery.py`.
 - **`config/pipelines.json`**: External JSON configuration file storing reusable multi-step image processing workflows for `batch_pipeline.py`.
 - **`config/colors.json`**: External JSON configuration file storing customizable hex color presets for `batch_color_filter.py` and `batch_grid.py`.
 - **`docs/Digital_Image_File_Formats_Guide.pdf`**: A reference guide explaining the technical differences between major Raster (`PNG`, `JPG`, `WebP`, `ICO`, `BMP`, `TIFF`, `GIF`) and Vector (`SVG`, `AI`, `EPS`) image formats.
+
+## 📂 Project Structure
+```text
+Useful-Scripts-for-Image-Manipulation/
+├── main_gui.py                 # USIM Studio PyQt6 entry point (Single Instance)
+├── launch_usim.bat             # Windows GUI launcher (no console window)
+├── gui/                        # Modular PyQt6 interface, OOP engine facade, QThread workers & themes
+├── scripts/                    # 18 Click CLI batch_*.py tools + centralized paths.py
+├── config/                     # JSON configs (tools_catalog, tool_presets, pipelines, colors, gui_settings)
+├── models/                     # Bundled YuNet ONNX face detection model
+├── database/                   # Local SQLite script backup vault (scripts_backup.db)
+├── projects/                   # User project workspaces (project.json + output/)
+└── docs/                       # Reference guides (Digital_Image_File_Formats_Guide.pdf)
+```
