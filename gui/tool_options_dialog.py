@@ -29,15 +29,17 @@ from PyQt6.QtCore import Qt
 from scripts.paths import CONFIG_DIR, TOOL_PRESETS_JSON_PATH
 
 INFO_ONLY_FLAGS = ("list_colors", "inspect", "list_mode", "dry_run")
+HIDDEN_INTERNAL_PARAMS = ("force", "extra_steps")
 
 class ToolOptionsDialog(QDialog):
     """Dynamic parameter configuration dialog with cross-session preset memory."""
 
-    def __init__(self, tool_meta, queued_file_count, parent=None):
+    def __init__(self, tool_meta, queued_file_count, confirm_button_text="▶ Run Tool Now", parent=None):
         super().__init__(parent)
         self.meta = tool_meta
         self.tool_key = tool_meta["name"]
         self.queued_file_count = queued_file_count
+        self.confirm_button_text = confirm_button_text
         self.field_widgets = []  # List of (param_dict, widget_or_str)
         self.has_force_flag = False
         self.saved_values = self._load_saved_tool_preset()
@@ -121,6 +123,8 @@ class ToolOptionsDialog(QDialog):
             if p_name == "force":
                 self.has_force_flag = True
                 continue
+            if p_name in HIDDEN_INTERNAL_PARAMS:
+                continue
 
             if p_name == "target_input" and self.queued_file_count > 0:
                 info_lbl = QLabel(f"all  ({self.queued_file_count} queued image(s) in workspace)")
@@ -167,12 +171,18 @@ class ToolOptionsDialog(QDialog):
         btn_row.addStretch()
         btn_cancel = QPushButton("Cancel")
         btn_cancel.clicked.connect(self.reject)
-        btn_run = QPushButton("▶ Run Tool Now")
+        btn_run = QPushButton(self.confirm_button_text)
         btn_run.setObjectName("PrimaryButton")
         btn_run.clicked.connect(self._on_accept_clicked)
         btn_row.addWidget(btn_cancel)
         btn_row.addWidget(btn_run)
         root_layout.addLayout(btn_row)
+    def _clean_default(self, raw_val):
+        """Sanitizes Click Sentinel.UNSET objects into clean None values."""
+        if raw_val is None or "Sentinel" in type(raw_val).__name__:
+            return None
+        return raw_val
+
     def _on_accept_clicked(self):
         if self.chk_remember.isChecked():
             self._save_current_tool_preset()
@@ -183,7 +193,7 @@ class ToolOptionsDialog(QDialog):
         for param, widget in self.field_widgets:
             if widget == "all":
                 continue
-            default_val = param["default"]
+            default_val = self._clean_default(param["default"])
             if isinstance(widget, QCheckBox):
                 widget.setChecked(False if param["name"] in INFO_ONLY_FLAGS else bool(default_val))
             elif isinstance(widget, QComboBox):
@@ -201,8 +211,9 @@ class ToolOptionsDialog(QDialog):
     def _create_widget_for_param(self, param):
         """Creates an appropriate PyQt6 input widget pre-populated with saved preset or default."""
         p_name = param["name"]
+        clean_def = self._clean_default(param["default"])
         has_saved = p_name in self.saved_values and p_name not in INFO_ONLY_FLAGS
-        init_val = self.saved_values[p_name] if has_saved else param["default"]
+        init_val = self.saved_values[p_name] if has_saved else clean_def
 
         if param["is_flag"]:
             cb = QCheckBox(param["help"] or "Enable")
@@ -281,6 +292,7 @@ class ToolOptionsDialog(QDialog):
         for param, widget in self.field_widgets:
             p_type = param["param_type"]
             opt_flag = param["opts"][0] if param["opts"] else f"--{param['name']}"
+            clean_def = self._clean_default(param["default"])
 
             if widget == "all":
                 args.append("all")
@@ -294,13 +306,13 @@ class ToolOptionsDialog(QDialog):
                 if val is not None:
                     if p_type == "argument":
                         args.append(str(val))
-                    elif str(val) != str(param["default"]):
+                    elif str(val) != str(clean_def):
                         args.extend([opt_flag, str(val)])
             elif isinstance(widget, (QSpinBox, QDoubleSpinBox)):
                 val = widget.value()
                 if p_type == "argument":
                     args.append(str(val))
-                elif param["default"] is None or val != param["default"]:
+                elif clean_def is None or val != clean_def:
                     args.extend([opt_flag, str(val)])
             elif isinstance(widget, QLineEdit):
                 txt = widget.text().strip()
@@ -314,7 +326,7 @@ class ToolOptionsDialog(QDialog):
                 else:
                     if p_type == "argument":
                         args.append(txt)
-                    elif str(param["default"] or "") != txt:
+                    elif str(clean_def or "") != txt:
                         args.extend([opt_flag, txt])
 
         if self.has_force_flag and "--force" not in args and "-f" not in args:

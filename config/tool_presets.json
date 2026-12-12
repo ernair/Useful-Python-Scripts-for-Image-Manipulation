@@ -21,5 +21,18 @@
         "strength": 1.0,
         "pixelate": true,
         "confidence": 0.75
+    },
+    "batch_convert": {
+        "target_format": "png",
+        "bg": null,
+        "quality": 90
+    },
+    "batch_pipeline": {
+        "pipeline_name": "testi1",
+        "save_mode": false,
+        "delete_mode": false,
+        "desc": "",
+        "tag": "",
+        "keep_temp": false
     }
 }

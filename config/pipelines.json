@@ -14,5 +14,13 @@
             "batch_watermark.py {file} --text 'Don InFerno'",
             "batch_compress.py {file} -q 85"
         ]
+    },
+    "testi1": {
+        "description": "Just simple pipeline test",
+        "steps": [
+            "batch_convert.py {file} png",
+            "batch_trim.py {file} --percent 10 --square -r",
+            "batch_ico.py {file}"
+        ]
     }
 }

@@ -36,6 +36,8 @@ from gui.project_manager import ProjectManager, SUPPORTED_IMAGE_EXTS
 from gui.widgets import FileQueueListWidget, ImagePreviewWidget
 from gui.tool_options_dialog import ToolOptionsDialog
 from gui.workers import ToolExecutionWorker
+from gui.pipeline_builder_dialog import PipelineBuilderDialog
+
 
 class USIMMainWindow(QMainWindow):
     """Main desktop window for USIM Studio."""
@@ -71,6 +73,13 @@ class USIMMainWindow(QMainWindow):
         """Opens the Appearance & Font Setup dialog."""
         dialog = SetupDialog(self.theme_manager, self.apply_current_theme, parent=self)
         dialog.exec()
+        
+    def _open_pipeline_builder(self):
+        """Opens the visual workflow Pipeline Builder dialog."""
+        dialog = PipelineBuilderDialog(self.engine, parent=self)
+        dialog.exec()
+
+    
     # --- PROJECT & QUEUE MANAGEMENT HANDLERS ---
 
     def _on_new_project(self):
@@ -501,6 +510,10 @@ class USIMMainWindow(QMainWindow):
         self.btn_run_action = QPushButton("▶ Configure & Run Tool")
         self.btn_run_action.setObjectName("PrimaryButton")
         self.btn_run_action.clicked.connect(self._on_run_or_cancel_clicked)
+        
+        self.btn_pipeline_builder = QPushButton("🛠 Pipeline Builder")
+        self.btn_pipeline_builder.clicked.connect(self._open_pipeline_builder)
+        right_layout.addWidget(self.btn_pipeline_builder)
 
         self.btn_undo_run = QPushButton("↩ Undo Last Run (Empty)")
         self.btn_undo_run.setEnabled(False)
