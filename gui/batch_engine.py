@@ -37,6 +37,7 @@ DEFAULT_CATALOG = {
     "batch_database_recovery": {"alias": "SQLite Script Vault & Recovery", "category": "Automation & System"},
     "batch_rotate": {"alias": "Image Rotator (90° & Free Angle)", "category": "Resize & Crop"},
     "batch_flip": { "alias": "Horizontal & Vertical Flipper", "category": "Resize & Crop"},
+    "batch_vector_export": {"alias": "SVG & PDF to Raster Exporter", "category": "Format & Packaging"},
 }
 
 class DynamicBatchEngine(ImageEngineInterface):

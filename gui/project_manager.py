@@ -12,7 +12,8 @@ import json
 from datetime import datetime
 from scripts.paths import PROJECTS_DIR
 
-SUPPORTED_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif", ".gif", ".ico")
+SUPPORTED_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif", ".gif", ".ico", ".svg", ".pdf")
+
 
 class ProjectManager:
     """Handles creation, loading, persistence, and virtual file queues for USIM projects."""

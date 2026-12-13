@@ -151,6 +151,10 @@ class USIMMainWindow(QMainWindow):
             self.queue_count_label.setText(f"Queued: {total}  |  Selected for run: {selected_count}")
         else:
             self.queue_count_label.setText(f"Queued: {total}  |  Target: All images")
+        selected_paths = [item.data(Qt.ItemDataRole.UserRole) for item in self.file_list.selectedItems()]
+        if len(selected_paths) >= 2:
+            self.preview_widget.set_selected_paths(selected_paths)
+
 
     def _on_add_files_clicked(self):
         ext_filter = "Images (" + " ".join(f"*{ext}" for ext in SUPPORTED_IMAGE_EXTS) + ")"
@@ -292,6 +296,7 @@ class USIMMainWindow(QMainWindow):
         )
 
         self._active_tool_alias = meta["alias"]
+        self._active_source_files = list(target_files)
         self.log_output.clear()
         self.log_output.appendPlainText(f"=== Starting: {meta['alias']} ({len(target_files)} image(s)) ===")
         self.log_output.appendPlainText(f"Output directory: {out_dir}\n")
@@ -311,6 +316,7 @@ class USIMMainWindow(QMainWindow):
         self.active_worker.job_finished.connect(self._on_job_finished)
         self.active_worker.start()
 
+
     def _push_run_to_history(self, tool_alias, created_files):
         """Pushes a completed run onto the bounded Undo stack."""
         if not created_files:
@@ -322,6 +328,7 @@ class USIMMainWindow(QMainWindow):
         if len(self.run_history) > self.MAX_UNDO_STEPS:
             self.run_history.pop(0)
         self._update_undo_button_ui()
+        
     def _on_job_finished(self, success, cancelled, summary, created_files):
         """Handles completion or cancellation of the background worker thread."""
         self.active_worker = None
@@ -353,10 +360,11 @@ class USIMMainWindow(QMainWindow):
             self.statusBar().showMessage(f"Completed! {len(created_files)} file(s) saved to output folder.")
             image_outputs = [p for p in created_files if p.lower().endswith(SUPPORTED_IMAGE_EXTS)]
             if image_outputs:
-                self.preview_widget.show_image(image_outputs[0])
+                self.preview_widget.show_batch_outputs(image_outputs, getattr(self, "_active_source_files", ()))
         else:
             self.log_output.appendPlainText(f"\n[ERROR] {summary}")
             self.statusBar().showMessage("Tool execution finished with errors.")
+
 
     def _pop_and_delete_latest_run(self):
         """Pops the most recent run from the history stack and deletes its generated files."""
@@ -373,10 +381,12 @@ class USIMMainWindow(QMainWindow):
                     pass
         self._update_undo_button_ui()
         self.preview_widget.clear_preview()
+        self.preview_widget.clear_filmstrip()
         self.log_output.appendPlainText(
             f"[Undo] Reverted '{entry['tool_alias']}' — removed {deleted} file(s)."
         )
         self.statusBar().showMessage(f"Undo complete: deleted {deleted} file(s) from '{entry['tool_alias']}'.")
+
 
     def _on_undo_last_run_clicked(self):
         if not self.run_history or (self.active_worker and self.active_worker.isRunning()):
