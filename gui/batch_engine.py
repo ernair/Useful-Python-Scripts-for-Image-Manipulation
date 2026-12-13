@@ -35,6 +35,8 @@ DEFAULT_CATALOG = {
     "batch_rename": {"alias": "Smart Batch File Renamer", "category": "Automation & System"},
     "batch_pipeline": {"alias": "Workflow Pipeline Runner", "category": "Automation & System"},
     "batch_database_recovery": {"alias": "SQLite Script Vault & Recovery", "category": "Automation & System"},
+    "batch_rotate": {"alias": "Image Rotator (90° & Free Angle)", "category": "Resize & Crop"},
+    "batch_flip": { "alias": "Horizontal & Vertical Flipper", "category": "Resize & Crop"},
 }
 
 class DynamicBatchEngine(ImageEngineInterface):

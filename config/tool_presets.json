@@ -34,5 +34,14 @@
         "desc": "",
         "tag": "",
         "keep_temp": false
+    },
+    "batch_rotate": {
+        "angle": 90.0,
+        "direction": "right",
+        "expand": false,
+        "bg": "transparent"
+    },
+    "batch_flip": {
+        "mode": "horizontal"
     }
 }
