@@ -1,6 +1,6 @@
 # Useful Python Scripts for Image Manipulation
 
-A collection of 18 modern, lightweight Python command-line tools designed to automate image background removal, transparent PNG/WebP exporting, raster format conversion, aspect-ratio squaring, WebP optimization, image compositing, watermarking, color grading, EXIF metadata stripping, grid collage creation, smart object trimming, workflow pipeline automation, smart file renaming, image quality enhancement, automated AI face blurring, Windows cursor & theme generation, SQLite script vault recovery, and high-quality Windows Icon (`.ico`) generation. 
+A collection of 20 modern, lightweight Python command-line tools designed to automate image background removal, transparent PNG/WebP exporting, raster format conversion, aspect-ratio squaring, WebP optimization, image compositing, watermarking, color grading, EXIF metadata stripping, grid collage creation, smart object trimming, workflow pipeline automation, smart file renaming, image quality enhancement, automated AI face blurring, Windows cursor & theme generation, SQLite script vault recovery, and high-quality Windows Icon (`.ico`) generation. 
 
 All scripts utilize the **Click** library for clean CLI argument parsing, automated input validation, and colorful terminal outputs. Background removal tools rely on a smart mathematical **Color to Alpha** algorithm (similar to GIMP and Photoshop) to smoothly convert solid black or white backgrounds into alpha transparency—perfect for neon graphics, sci-fi desktop themes, and logos without leaving jagged edges.
 
@@ -248,6 +248,29 @@ python batch_database_recovery.py --status
 python batch_database_recovery.py --restore batch_trim.py
 python batch_database_recovery.py --restore missing
 ```
+
+### 19. `batch_rotate.py` (Image Rotator — 90° & Free Angle)
+Rotates a single image or an entire directory (`all`) clockwise or counter-clockwise by exact 90°/180°/270° multiples or any custom floating-point degree (e.g., `22.5`, `-15.0`). Supports automatic canvas expansion (`--expand`) with transparent or solid color fill (`--bg`) to prevent corner clipping.
+```bash
+python batch_rotate.py <target_input> [-a ANGLE] [-d right|left] [--expand|--no-expand] [-b BG] [-f]
+
+# Examples:
+python batch_rotate.py photo.jpg --angle 90 --dir right
+python batch_rotate.py icon.png --angle 22.5 --expand --bg transparent
+python batch_rotate.py all -a 180 -f
+```
+
+### 20. `batch_flip.py` (Horizontal & Vertical Image Flipper)
+Mirrors a single image or an entire directory (`all`) horizontally (left-to-right), vertically (top-to-bottom), or along both axes (`--mode both`) while preserving full resolution and alpha transparency.
+```bash
+python batch_flip.py <target_input> [-m horizontal|vertical|both] [-f]
+
+# Examples:
+python batch_flip.py cursor_left.png --mode horizontal
+python batch_flip.py reflection.jpg --mode vertical
+python batch_flip.py all -m horizontal -f
+```
+
 
 ## 📚 Additional Documentation & Config
 - **`config/scripts_manifest.json` & `database/scripts_backup.db`**: Automated JSON inventory and local SQLite snapshot database managed by `batch_database_recovery.py`.
