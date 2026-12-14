@@ -61,6 +61,11 @@ class ToolOptionsDialog(QDialog):
         except Exception:
             pass
         return {}
+        
+    def _is_remember_enabled(self):
+        """Returns whether 'Remember settings' was previously enabled for this tool (default False)."""
+        return bool(self.saved_values.get("_remember_enabled", False))
+
 
     def _save_current_tool_preset(self):
         """Persists current widget values to config/tool_presets.json."""
@@ -75,7 +80,7 @@ class ToolOptionsDialog(QDialog):
             except Exception:
                 pass
 
-        tool_state = {}
+        tool_state = {"_remember_enabled": self.chk_remember.isChecked()}
         for param, widget in self.field_widgets:
             p_name = param["name"]
             if widget == "all" or p_name in INFO_ONLY_FLAGS:
@@ -151,7 +156,7 @@ class ToolOptionsDialog(QDialog):
         # Memory & Reset bar
         mem_row = QHBoxLayout()
         self.chk_remember = QCheckBox("Remember settings for future sessions")
-        self.chk_remember.setChecked(True)
+        self.chk_remember.setChecked(self._is_remember_enabled())
         btn_reset = QPushButton("Reset Defaults")
         btn_reset.clicked.connect(self._on_reset_defaults)
         mem_row.addWidget(self.chk_remember)
@@ -186,7 +191,10 @@ class ToolOptionsDialog(QDialog):
     def _on_accept_clicked(self):
         if self.chk_remember.isChecked():
             self._save_current_tool_preset()
+        elif self._is_remember_enabled():
+            self._save_current_tool_preset()
         self.accept()
+
 
     def _on_reset_defaults(self):
         """Resets all widgets back to their original Click default values."""

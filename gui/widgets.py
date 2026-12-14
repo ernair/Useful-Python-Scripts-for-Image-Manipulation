@@ -2,7 +2,7 @@
 USIM Studio - Custom Reusable PyQt6 Widgets
 ===========================================
 Contains the Drag & Drop virtual file queue list, a smooth QGraphicsView 
-zoom/pan canvas, side-by-side comparison mode, and an output filmstrip gallery.
+zoom/pan canvas, 2-image side-by-side zoom comparison, and an output filmstrip.
 """
 
 import os
@@ -13,7 +13,6 @@ from PyQt6.QtWidgets import (
     QWidget,
     QVBoxLayout,
     QHBoxLayout,
-    QGridLayout,
     QLabel,
     QPushButton,
     QGraphicsView,
@@ -22,7 +21,7 @@ from PyQt6.QtWidgets import (
     QStackedWidget,
     QFrame,
 )
-from PyQt6.QtCore import Qt, pyqtSignal, QSize
+from PyQt6.QtCore import Qt, pyqtSignal, QSize, QFileSystemWatcher, QTimer
 from PyQt6.QtGui import QPixmap, QPainter, QIcon
 
 class FileQueueListWidget(QListWidget):
@@ -150,99 +149,93 @@ class ZoomableImageView(QGraphicsView):
             self.fit_to_view()
             
 class SideBySideCompareWidget(QWidget):
-    """Displays 2 to 4 images side-by-side for visual comparison."""
+    """Displays 2 images side-by-side (Left vs Right), each with independent wheel zoom and pan."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._paths = []
-        self._pixmaps = []
-        self._labels = []
+        self._slots = []
 
-        self.grid = QGridLayout(self)
-        self.grid.setContentsMargins(4, 4, 4, 4)
-        self.grid.setSpacing(8)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(2, 2, 2, 2)
+        layout.setSpacing(8)
 
-    def set_images(self, file_paths):
-        """Loads up to 4 images into a side-by-side comparison grid."""
-        while self.grid.count():
-            child = self.grid.takeAt(0)
-            if child.widget():
-                child.widget().deleteLater()
-
-        self._paths = list(file_paths[:4])
-        self._pixmaps = []
-        self._labels = []
-
-        if not self._paths:
-            empty = QLabel("Select 2–4 images in the queue (Ctrl+Click) or filmstrip to compare.")
-            empty.setObjectName("MutedText")
-            empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.grid.addWidget(empty, 0, 0)
-            return
-
-        cols = 2 if len(self._paths) > 1 else 1
-        for idx, path in enumerate(self._paths):
+        for default_hint in ("Left Image (Select 2 images)", "Right Image (Select 2 images)"):
             box = QFrame()
             box.setObjectName("Panel")
             vbox = QVBoxLayout(box)
             vbox.setContentsMargins(6, 6, 6, 6)
 
-            img_lbl = QLabel()
-            img_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            img_lbl.setMinimumSize(120, 120)
-
-            pm = QPixmap(path) if os.path.exists(path) else QPixmap()
-            if pm.isNull():
-                img_lbl.setText("Cannot preview")
-
-            caption = QLabel(
-                f"{os.path.basename(path)} ({pm.width()}×{pm.height()})" if not pm.isNull() else os.path.basename(path)
-            )
+            view = ZoomableImageView()
+            caption = QLabel(default_hint)
             caption.setObjectName("MutedText")
             caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-            vbox.addWidget(img_lbl, stretch=1)
+            vbox.addWidget(view, stretch=1)
             vbox.addWidget(caption)
+            layout.addWidget(box, stretch=1)
+            self._slots.append((view, caption, default_hint))
 
-            row, col = divmod(idx, cols)
-            self.grid.addWidget(box, row, col)
-            self._pixmaps.append(pm)
-            self._labels.append(img_lbl)
+    def set_images(self, file_paths):
+        """Loads up to 2 images into the Left and Right zoomable comparison panes."""
+        valid = [p for p in file_paths[:2] if p and os.path.exists(p)]
+        for idx, (view, caption, default_hint) in enumerate(self._slots):
+            if idx < len(valid):
+                path = valid[idx]
+                pm = QPixmap(path)
+                if not pm.isNull():
+                    view.set_pixmap(pm)
+                    caption.setText(f"{os.path.basename(path)}  ({pm.width()} × {pm.height()} px)")
+                else:
+                    view.set_pixmap(None)
+                    caption.setText(f"{os.path.basename(path)} (Cannot render)")
+            else:
+                view.set_pixmap(None)
+                caption.setText(default_hint)
 
-        self._rescale_all()
+    def fit_both(self):
+        for view, _, _ in self._slots:
+            view.fit_to_view()
 
-    def _rescale_all(self):
-        for pm, lbl in zip(self._pixmaps, self._labels):
-            if pm and not pm.isNull():
-                target = lbl.size()
-                if target.width() > 16 and target.height() > 16:
-                    lbl.setPixmap(
-                        pm.scaled(
-                            target,
-                            Qt.AspectRatioMode.KeepAspectRatio,
-                            Qt.TransformationMode.SmoothTransformation,
-                        )
-                    )
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._rescale_all()
+    def reset_both_100(self):
+        for view, _, _ in self._slots:
+            view.set_actual_size()
 
 class ImagePreviewWidget(QWidget):
-    """Multi-mode image inspection widget: Zoom/Pan, Side-by-Side, Before/After, and Output Filmstrip."""
+    """Clean 2-mode preview state machine: Single Zoom vs. Before/After (Left/Right Zoom)."""
 
     DEFAULT_PLACEHOLDER = (
         "Drag & drop images or folders into the queue on the left\n"
         "or click '+ Add' to begin."
     )
+    COMPARE_PLACEHOLDER = (
+        "Before / After Compare Mode\n"
+        "Click an image in the queue (left) or Batch Outputs (bottom) to compare its pair."
+    )
+
+    selection_cleared_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._current_path = None
-        self._compare_paths = []
-        self._source_lookup = {}
+        self._mode = 0  # 0 = Single Zoom, 1 = Before/After Compare
+        self._active_single_path = None
+        self._active_compare_pair = []
+        self._source_files = []
+        self._output_dir = None
         self._last_batch_outputs = []
+        self._dir_watcher = QFileSystemWatcher(self)
+        self._dir_watcher.directoryChanged.connect(
+            lambda _path: QTimer.singleShot(150, self._on_watched_dir_changed)
+        )
         self._init_ui()
+        
+    def _on_watched_dir_changed(self):
+        """Automatically syncs the gallery 150ms after filesystem changes settle."""
+        self.refresh_output_gallery()
+        if self._active_single_path and not os.path.exists(self._active_single_path):
+            self.clear_preview()
+        elif self._active_compare_pair and any(not os.path.exists(p) for p in self._active_compare_pair):
+            self.clear_preview()
+
 
     def _init_ui(self):
         layout = QVBoxLayout(self)
@@ -270,15 +263,11 @@ class ImagePreviewWidget(QWidget):
         self.btn_mode_single = QPushButton("🔍 Single Zoom")
         self.btn_mode_single.setCheckable(True)
         self.btn_mode_single.setChecked(True)
-        self.btn_mode_single.clicked.connect(lambda: self._switch_mode(0))
+        self.btn_mode_single.clicked.connect(lambda: self.switch_mode(0, reset_selection=True))
 
-        self.btn_mode_compare = QPushButton("◫ Compare (2–4)")
+        self.btn_mode_compare = QPushButton("◫ Before / After")
         self.btn_mode_compare.setCheckable(True)
-        self.btn_mode_compare.clicked.connect(lambda: self._switch_mode(1))
-
-        self.btn_before_after = QPushButton("⇄ Before / After")
-        self.btn_before_after.setEnabled(False)
-        self.btn_before_after.clicked.connect(self._on_before_after_clicked)
+        self.btn_mode_compare.clicked.connect(lambda: self.switch_mode(1, reset_selection=True))
 
         self.btn_toggle_gallery = QPushButton("🎞 Gallery")
         self.btn_toggle_gallery.setVisible(False)
@@ -299,14 +288,13 @@ class ImagePreviewWidget(QWidget):
         self.btn_zoom_in.clicked.connect(lambda: self.zoom_view.step_zoom(1.25))
 
         self.btn_fit = QPushButton("Fit")
-        self.btn_fit.clicked.connect(self.zoom_view.fit_to_view)
+        self.btn_fit.clicked.connect(self._on_fit_clicked)
 
         self.btn_100 = QPushButton("1:1")
-        self.btn_100.clicked.connect(self.zoom_view.set_actual_size)
+        self.btn_100.clicked.connect(self._on_100_clicked)
 
         toolbar.addWidget(self.btn_mode_single)
         toolbar.addWidget(self.btn_mode_compare)
-        toolbar.addWidget(self.btn_before_after)
         toolbar.addWidget(self.btn_toggle_gallery)
         toolbar.addStretch()
         toolbar.addWidget(self.btn_zoom_out)
@@ -331,7 +319,7 @@ class ImagePreviewWidget(QWidget):
         film_layout.setSpacing(4)
 
         film_header = QHBoxLayout()
-        self.filmstrip_title = QLabel("Batch Outputs (Click to zoom, Ctrl+Click to compare)")
+        self.filmstrip_title = QLabel("Batch Outputs (Click to inspect)")
         self.filmstrip_title.setObjectName("MutedText")
         btn_hide_strip = QPushButton("Hide Gallery")
         btn_hide_strip.clicked.connect(self._toggle_filmstrip_visibility)
@@ -347,29 +335,70 @@ class ImagePreviewWidget(QWidget):
         self.filmstrip.setIconSize(QSize(68, 68))
         self.filmstrip.setGridSize(QSize(92, 92))
         self.filmstrip.setFixedHeight(104)
-        self.filmstrip.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.filmstrip.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.filmstrip.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-        self.filmstrip.itemSelectionChanged.connect(self._on_filmstrip_selection_changed)
+        self.filmstrip.itemClicked.connect(self._on_filmstrip_item_clicked)
 
         film_layout.addLayout(film_header)
         film_layout.addWidget(self.filmstrip)
         self.filmstrip_box.setVisible(False)
         layout.addWidget(self.filmstrip_box)
 
-    def _switch_mode(self, mode_idx):
+    def set_project_context(self, source_files, output_dir):
+        """Updates known source files and output directory, attaching a live filesystem watcher."""
+        self._source_files = [p for p in source_files if p]
+        self._output_dir = output_dir
+
+        watched = self._dir_watcher.directories()
+        if watched:
+            self._dir_watcher.removePaths(watched)
+        if output_dir and os.path.isdir(output_dir):
+            self._dir_watcher.addPath(output_dir)
+
+        self.refresh_output_gallery()
+
+    def _on_fit_clicked(self):
+        if self._mode == 1:
+            self.compare_view.fit_both()
+        else:
+            self.zoom_view.fit_to_view()
+
+    def _on_100_clicked(self):
+        if self._mode == 1:
+            self.compare_view.reset_both_100()
+        else:
+            self.zoom_view.set_actual_size()
+
+    def switch_mode(self, mode_idx, reset_selection=False):
+        """Switches between Single Zoom (0) and Before/After (1), clearing active selections."""
+        self._mode = mode_idx
         self.btn_mode_single.setChecked(mode_idx == 0)
         self.btn_mode_compare.setChecked(mode_idx == 1)
+
         zoom_controls_visible = (mode_idx == 0)
-        for w in (self.btn_zoom_out, self.zoom_label, self.btn_zoom_in, self.btn_fit, self.btn_100):
+        for w in (self.btn_zoom_out, self.zoom_label, self.btn_zoom_in):
             w.setVisible(zoom_controls_visible)
 
-        if mode_idx == 1:
-            self.compare_view.set_images(self._compare_paths)
-            self.stack.setCurrentWidget(self.compare_view)
-        else:
-            if self._current_path:
+        if reset_selection:
+            self._active_single_path = None
+            self._active_compare_pair = []
+            self.zoom_view.set_pixmap(None)
+            self.compare_view.set_images([])
+            self.filmstrip.clearSelection()
+            self.info_label.setText("")
+            self.selection_cleared_requested.emit()
+
+        if mode_idx == 0:
+            if self._active_single_path:
                 self.stack.setCurrentWidget(self.zoom_view)
             else:
+                self.placeholder_label.setText(self.DEFAULT_PLACEHOLDER)
+                self.stack.setCurrentWidget(self.placeholder_label)
+        else:
+            if len(self._active_compare_pair) == 2:
+                self.stack.setCurrentWidget(self.compare_view)
+            else:
+                self.placeholder_label.setText(self.COMPARE_PLACEHOLDER)
                 self.stack.setCurrentWidget(self.placeholder_label)
 
     def _toggle_filmstrip_visibility(self):
@@ -381,63 +410,154 @@ class ImagePreviewWidget(QWidget):
         self.filmstrip_box.setVisible(new_vis)
         self.btn_toggle_gallery.setVisible(not new_vis)
 
-    def _find_matching_source(self, output_path):
-        """Finds the original source image matching an output filename by stem prefix."""
-        if not output_path or not self._source_lookup:
-            return None
+    def _find_source_for_output(self, output_path):
+        """Finds matching original source image for a given output file."""
         out_stem = os.path.splitext(os.path.basename(output_path))[0].lower()
-        for src_stem in sorted(self._source_lookup.keys(), key=len, reverse=True):
+        candidates = sorted(self._source_files, key=lambda p: len(os.path.basename(p)), reverse=True)
+        for src_path in candidates:
+            if not os.path.exists(src_path):
+                continue
+            src_stem = os.path.splitext(os.path.basename(src_path))[0].lower()
             if out_stem == src_stem or out_stem.startswith(src_stem + "_"):
-                src_path = self._source_lookup[src_stem]
-                if os.path.exists(src_path) and os.path.normcase(src_path) != os.path.normcase(output_path):
+                if os.path.normcase(src_path) != os.path.normcase(output_path):
                     return src_path
         return None
 
-    def _on_before_after_clicked(self):
-        """Compares the matching original source image (left) against the active output image (right)."""
-        if not self._current_path:
+    def _find_output_for_source(self, source_path):
+        """Finds the newest matching processed output file in output_dir for a source image."""
+        if not self._output_dir or not os.path.isdir(self._output_dir):
+            return None
+        src_stem = os.path.splitext(os.path.basename(source_path))[0].lower()
+        matches = []
+        for fname in os.listdir(self._output_dir):
+            full_p = os.path.join(self._output_dir, fname)
+            if not os.path.isfile(full_p):
+                continue
+            out_stem = os.path.splitext(fname)[0].lower()
+            if out_stem == src_stem or out_stem.startswith(src_stem + "_"):
+                matches.append(full_p)
+        if not matches:
+            return None
+        # Return most recently modified matching output
+        matches.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+        return matches[0]
+
+    def handle_image_clicked(self, file_path, is_from_output=False):
+        """Central state transition handler when user clicks a file in Queue or Output Gallery.
+        Returns True if the selection should remain active, False if toggled off.
+        """
+        if not file_path or not os.path.exists(file_path):
+            return False
+
+        # --- MODE 0: SINGLE ZOOM ---
+        if self._mode == 0:
+            # Clicking the already active image toggles it OFF back to default view
+            if self._active_single_path and os.path.normcase(self._active_single_path) == os.path.normcase(file_path):
+                self.clear_preview()
+                return False
+
+            pm = QPixmap(file_path)
+            if pm.isNull():
+                self.clear_preview()
+                self.placeholder_label.setText("Cannot render preview for this file.")
+                self.info_label.setText(file_path)
+                return True
+
+            if not is_from_output:
+                self.filmstrip.clearSelection()
+
+            self._active_single_path = file_path
+            self.zoom_view.set_pixmap(pm)
+            self.stack.setCurrentWidget(self.zoom_view)
+            size_kb = os.path.getsize(file_path) / 1024.0
+            ext = os.path.splitext(file_path)[1].upper().lstrip(".")
+            self.info_label.setText(
+                f"{os.path.basename(file_path)}  |  {pm.width()} × {pm.height()} px  |  {ext}  |  {size_kb:.1f} KB"
+            )
+            return True
+
+        # --- MODE 1: BEFORE / AFTER COMPARE ---
+        if is_from_output:
+            matched_src = self._find_source_for_output(file_path)
+            if not matched_src:
+                self.info_label.setText(f"No matching original source image found for '{os.path.basename(file_path)}'.")
+                return True
+            pair = [matched_src, file_path]
+        else:
+            self.filmstrip.clearSelection()
+            matched_out = self._find_output_for_source(file_path)
+            if not matched_out:
+                self.info_label.setText(f"No processed output pair found yet for '{os.path.basename(file_path)}'.")
+                return True
+            pair = [file_path, matched_out]
+
+        self._active_compare_pair = pair
+        self.compare_view.set_images(pair)
+        self.stack.setCurrentWidget(self.compare_view)
+        self.info_label.setText(
+            f"Before: {os.path.basename(pair[0])}   ⇄   After: {os.path.basename(pair[1])}  (Scroll wheel to zoom)"
+        )
+        return True
+
+    def _on_filmstrip_item_clicked(self, item):
+        if not item:
             return
-        matched_src = self._find_matching_source(self._current_path)
-        if matched_src:
-            self._compare_paths = [matched_src, self._current_path]
-            self._switch_mode(1)
+        self.selection_cleared_requested.emit()
+        path = item.data(Qt.ItemDataRole.UserRole)
+        keep_selected = self.handle_image_clicked(path, is_from_output=True)
+        if not keep_selected:
+            self.filmstrip.clearSelection()
 
     def clear_preview(self):
-        """Resets the preview viewport back to its placeholder text."""
-        self._current_path = None
-        self._compare_paths = []
-        self.btn_before_after.setEnabled(False)
+        """Resets active image viewport back to current mode's default placeholder."""
+        self._active_single_path = None
+        self._active_compare_pair = []
         self.zoom_view.set_pixmap(None)
         self.compare_view.set_images([])
-        self.placeholder_label.setText(self.DEFAULT_PLACEHOLDER)
-        self.stack.setCurrentWidget(self.placeholder_label)
         self.info_label.setText("")
-
+        if self._mode == 0:
+            self.placeholder_label.setText(self.DEFAULT_PLACEHOLDER)
+        else:
+            self.placeholder_label.setText(self.COMPARE_PLACEHOLDER)
+        self.stack.setCurrentWidget(self.placeholder_label)
+        
     def clear_filmstrip(self):
-        """Clears and hides the output filmstrip gallery completely."""
         self._last_batch_outputs = []
-        self._source_lookup = {}
         self.filmstrip.clear()
         self.filmstrip_box.setVisible(False)
         self.btn_toggle_gallery.setVisible(False)
-        self.btn_before_after.setEnabled(False)
 
-    def show_batch_outputs(self, image_paths, source_paths=()):
-        """Populates the bottom thumbnail filmstrip with newly generated images and pairs them with sources."""
-        valid = [p for p in image_paths if p and os.path.exists(p)]
-        if not valid:
+
+    def set_project_context(self, source_files, output_dir):
+        """Updates known source files and output directory, refreshing the output gallery."""
+        self._source_files = [p for p in source_files if p]
+        self._output_dir = output_dir
+        self.refresh_output_gallery()
+
+    def refresh_output_gallery(self, highlight_path=None):
+        """Scans self._output_dir for all existing output images and populates the filmstrip."""
+        valid_exts = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif", ".gif", ".ico")
+        if not self._output_dir or not os.path.isdir(self._output_dir):
             self.clear_filmstrip()
             return
 
-        self._last_batch_outputs = list(valid)
-        self._source_lookup = {
-            os.path.splitext(os.path.basename(sp))[0].lower(): sp
-            for sp in source_paths
-            if sp and os.path.exists(sp)
-        }
+        found_files = []
+        for fname in os.listdir(self._output_dir):
+            full_p = os.path.join(self._output_dir, fname)
+            if os.path.exists(full_p) and os.path.isfile(full_p) and fname.lower().endswith(valid_exts):
+                found_files.append(full_p)
 
+        found_files.sort(key=lambda p: os.path.getmtime(p))
+
+        if not found_files:
+            self.clear_filmstrip()
+            return
+
+        self._last_batch_outputs = list(found_files)
         self.filmstrip.clear()
-        for path in valid:
+        highlight_row = -1
+
+        for idx, path in enumerate(found_files):
             pm = QPixmap(path)
             icon = (
                 QIcon(pm.scaled(68, 68, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
@@ -448,60 +568,15 @@ class ImagePreviewWidget(QWidget):
             item.setData(Qt.ItemDataRole.UserRole, path)
             item.setToolTip(path)
             self.filmstrip.addItem(item)
+            if highlight_path and os.path.normcase(path) == os.path.normcase(highlight_path):
+                highlight_row = idx
 
-        self.filmstrip_title.setText(f"Batch Outputs ({len(valid)} image(s) — Click to zoom, Ctrl+Click to compare)")
+        self.filmstrip_title.setText(f"Output Gallery ({len(found_files)} image(s) in output/ — Click to inspect)")
         self.filmstrip_box.setVisible(True)
         self.btn_toggle_gallery.setVisible(False)
-        self.filmstrip.setCurrentRow(0)
 
-    def set_selected_paths(self, paths):
-        valid = [p for p in paths if p and os.path.exists(p)]
-        if not valid:
-            self.clear_preview()
-            return
-        self._compare_paths = valid[:4]
-        self.show_image(valid[0], switch_to_single=(len(valid) == 1))
-        if len(valid) >= 2:
-            self._switch_mode(1)
+        if highlight_row >= 0:
+            self.filmstrip.setCurrentRow(highlight_row)
+            self.handle_image_clicked(highlight_path, is_from_output=True)
 
-    def _on_filmstrip_selection_changed(self):
-        selected = self.filmstrip.selectedItems()
-        if not selected:
-            return
-        paths = [item.data(Qt.ItemDataRole.UserRole) for item in selected]
-        self.set_selected_paths(paths)
-
-    def show_image(self, file_path, switch_to_single=True):
-        """Loads and displays an image file in the zoomable viewport."""
-        if not file_path or not os.path.exists(file_path):
-            self._current_path = None
-            self.btn_before_after.setEnabled(False)
-            self.zoom_view.set_pixmap(None)
-            self.placeholder_label.setText("File not found on disk.")
-            self.stack.setCurrentWidget(self.placeholder_label)
-            self.info_label.setText(file_path or "")
-            return
-
-        pixmap = QPixmap(file_path)
-        if pixmap.isNull():
-            self._current_path = None
-            self.btn_before_after.setEnabled(False)
-            self.zoom_view.set_pixmap(None)
-            self.placeholder_label.setText("Cannot render preview for this file.")
-            self.stack.setCurrentWidget(self.placeholder_label)
-            self.info_label.setText(file_path)
-            return
-
-        self._current_path = file_path
-        self.btn_before_after.setEnabled(self._find_matching_source(file_path) is not None)
-        if not self._compare_paths:
-            self._compare_paths = [file_path]
-        self.zoom_view.set_pixmap(pixmap)
-        if switch_to_single:
-            self._switch_mode(0)
-
-        size_kb = os.path.getsize(file_path) / 1024.0
-        ext = os.path.splitext(file_path)[1].upper().lstrip(".")
-        self.info_label.setText(
-            f"{os.path.basename(file_path)}  |  {pixmap.width()} × {pixmap.height()} px  |  {ext}  |  {size_kb:.1f} KB"
-        )
+ 

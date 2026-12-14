@@ -36,14 +36,12 @@ def resolve_fill_color(bg_spec):
         raise click.BadParameter(f"Invalid background color '{bg_spec}'. Use 'transparent', color name, or hex (e.g. '#000000').")
 
 def rotate_single_image(img, angle, direction, expand, fill_rgba):
-    """Rotates a Pillow image cleanly using Bicubic resampling while preserving alpha."""
+    """Rotates a Pillow image cleanly using 2x supersampled anti-aliasing for smooth diagonal edges."""
     rgba = img.convert("RGBA")
-    # Pillow's rotate() uses counter-clockwise positive angles by default
     effective_angle = -abs(angle) if direction == "right" else abs(angle)
     if angle < 0:
         effective_angle = -angle if direction == "left" else angle
 
-    # Use lossless transpose for exact 90/180/270 multiples
     norm_deg = effective_angle % 360
     if norm_deg == 90:
         return rgba.transpose(Image.Transpose.ROTATE_90)
@@ -54,12 +52,21 @@ def rotate_single_image(img, angle, direction, expand, fill_rgba):
     elif norm_deg == 0:
         return rgba
 
-    return rgba.rotate(
+    # 4x supersampling anti-aliasing to eliminate jagged staircase edges on angled borders
+    ss_factor = 4
+    hi_res = rgba.resize((rgba.width * ss_factor, rgba.height * ss_factor), Image.Resampling.BICUBIC)
+    rotated_hi = hi_res.rotate(
         effective_angle,
         resample=Image.Resampling.BICUBIC,
         expand=expand,
         fillcolor=fill_rgba,
     )
+    target_size = (
+        max(1, rotated_hi.width // ss_factor),
+        max(1, rotated_hi.height // ss_factor),
+    )
+    return rotated_hi.resize(target_size, Image.Resampling.LANCZOS)
+
 
 # --- CLICK CLI CONFIGURATION ---
 

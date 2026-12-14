@@ -25,8 +25,8 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
 )
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QKeySequence, QShortcut
+from PyQt6.QtCore import Qt, QUrl
+from PyQt6.QtGui import QKeySequence, QShortcut, QDesktopServices
 
 from scripts.paths import PROJECTS_DIR
 from gui.theme_manager import ThemeManager
@@ -37,7 +37,6 @@ from gui.widgets import FileQueueListWidget, ImagePreviewWidget
 from gui.tool_options_dialog import ToolOptionsDialog
 from gui.workers import ToolExecutionWorker
 from gui.pipeline_builder_dialog import PipelineBuilderDialog
-
 
 class USIMMainWindow(QMainWindow):
     """Main desktop window for USIM Studio."""
@@ -50,8 +49,9 @@ class USIMMainWindow(QMainWindow):
         self.engine = DynamicBatchEngine()
         self.project_mgr = ProjectManager()
         self.active_worker = None
-        self.run_history = []  # Stack of dicts: {"tool_alias": str, "files": list}
+        self.run_history = []
         self._active_tool_alias = "Tool Run"
+        self._active_source_files = []
 
         self.setWindowTitle("USIM Studio — Image Manipulation Suite")
         self.resize(1320, 820)
@@ -73,13 +73,23 @@ class USIMMainWindow(QMainWindow):
         """Opens the Appearance & Font Setup dialog."""
         dialog = SetupDialog(self.theme_manager, self.apply_current_theme, parent=self)
         dialog.exec()
-        
+
     def _open_pipeline_builder(self):
         """Opens the visual workflow Pipeline Builder dialog."""
         dialog = PipelineBuilderDialog(self.engine, parent=self)
         dialog.exec()
 
-    
+    def _open_output_folder(self):
+        """Opens the active project's output directory (or scratch output) in the OS file explorer."""
+        out_dir = (
+            self.project_mgr.output_dir
+            if self.project_mgr.is_active
+            else os.path.join(PROJECTS_DIR, "_scratch_output")
+        )
+        os.makedirs(out_dir, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(out_dir))
+
+
     # --- PROJECT & QUEUE MANAGEMENT HANDLERS ---
 
     def _on_new_project(self):
@@ -91,6 +101,7 @@ class USIMMainWindow(QMainWindow):
         try:
             slug = self.project_mgr.create_project(name)
             self.run_history.clear()
+            self.preview_widget.clear_filmstrip()
             self._sync_project_ui()
             self._update_undo_button_ui()
             self.statusBar().showMessage(f"Created new project '{slug}' -> projects/{slug}/output")
@@ -112,6 +123,7 @@ class USIMMainWindow(QMainWindow):
         try:
             slug = self.project_mgr.load_project(chosen)
             self.run_history.clear()
+            self.preview_widget.clear_filmstrip()
             self._sync_project_ui()
             self._update_undo_button_ui()
             self.statusBar().showMessage(
@@ -134,8 +146,14 @@ class USIMMainWindow(QMainWindow):
             self.file_list.addItem(item)
 
         self._update_queue_status_label()
-        if self.file_list.count() == 0:
-            self.preview_widget.clear_preview()
+        
+        out_dir = (
+            self.project_mgr.output_dir
+            if self.project_mgr.is_active
+            else os.path.join(PROJECTS_DIR, "_scratch_output")
+        )
+        self.preview_widget.set_project_context(self.project_mgr.source_files, out_dir)
+
 
     def _get_target_source_files(self):
         """Returns selected file paths if any are highlighted, otherwise all queued files."""
@@ -151,9 +169,7 @@ class USIMMainWindow(QMainWindow):
             self.queue_count_label.setText(f"Queued: {total}  |  Selected for run: {selected_count}")
         else:
             self.queue_count_label.setText(f"Queued: {total}  |  Target: All images")
-        selected_paths = [item.data(Qt.ItemDataRole.UserRole) for item in self.file_list.selectedItems()]
-        if len(selected_paths) >= 2:
-            self.preview_widget.set_selected_paths(selected_paths)
+            self.preview_widget.clear_preview()
 
 
     def _on_add_files_clicked(self):
@@ -178,7 +194,6 @@ class USIMMainWindow(QMainWindow):
         elif blocked == 0:
             self.statusBar().showMessage("No new supported images added (duplicates or unsupported files skipped).")
 
-
     def _on_remove_selected_files(self):
         selected_items = self.file_list.selectedItems()
         if not selected_items:
@@ -186,7 +201,6 @@ class USIMMainWindow(QMainWindow):
         for item in selected_items:
             self.project_mgr.remove_file(item.data(Qt.ItemDataRole.UserRole))
         self._sync_project_ui()
-        self.preview_widget.clear_preview()
         self.statusBar().showMessage(f"Removed {len(selected_items)} item(s) from queue.")
 
     def _on_clear_files(self):
@@ -194,14 +208,25 @@ class USIMMainWindow(QMainWindow):
             return
         self.project_mgr.clear_files()
         self._sync_project_ui()
-        self.preview_widget.clear_preview()
         self.statusBar().showMessage("Cleared virtual image queue.")
+        
+    def _on_deselect_all_clicked(self):
+        """Clears selections in both the left image queue and the bottom output filmstrip."""
+        self.file_list.clearSelection()
+        self.preview_widget.filmstrip.clearSelection()
+        self.preview_widget.clear_preview()
 
-    def _on_file_selected(self, current_item, previous_item):
-        if not current_item:
-            self.preview_widget.clear_preview()
+    def _on_queue_item_clicked(self, item):
+        if not item:
             return
-        self.preview_widget.show_image(current_item.data(Qt.ItemDataRole.UserRole))
+        # Only toggle/preview single item when not Ctrl/Shift multi-selecting
+        if len(self.file_list.selectedItems()) <= 1:
+            path = item.data(Qt.ItemDataRole.UserRole)
+            keep_selected = self.preview_widget.handle_image_clicked(path, is_from_output=False)
+            if not keep_selected:
+                self.file_list.clearSelection()
+
+
     # --- TOOL CATALOG, EXECUTION & UNDO STACK HANDLERS ---
 
     def _populate_tool_list(self, category="All Tools"):
@@ -237,6 +262,8 @@ class USIMMainWindow(QMainWindow):
             self.btn_new_project,
             self.btn_open_project,
             self.btn_setup,
+            self.btn_pipeline_builder,
+            self.btn_open_output,
             self.btn_add_files,
             self.btn_remove_selected,
             self.btn_clear_files,
@@ -316,7 +343,6 @@ class USIMMainWindow(QMainWindow):
         self.active_worker.job_finished.connect(self._on_job_finished)
         self.active_worker.start()
 
-
     def _push_run_to_history(self, tool_alias, created_files):
         """Pushes a completed run onto the bounded Undo stack."""
         if not created_files:
@@ -328,7 +354,7 @@ class USIMMainWindow(QMainWindow):
         if len(self.run_history) > self.MAX_UNDO_STEPS:
             self.run_history.pop(0)
         self._update_undo_button_ui()
-        
+
     def _on_job_finished(self, success, cancelled, summary, created_files):
         """Handles completion or cancellation of the background worker thread."""
         self.active_worker = None
@@ -360,7 +386,7 @@ class USIMMainWindow(QMainWindow):
             self.statusBar().showMessage(f"Completed! {len(created_files)} file(s) saved to output folder.")
             image_outputs = [p for p in created_files if p.lower().endswith(SUPPORTED_IMAGE_EXTS)]
             if image_outputs:
-                self.preview_widget.show_batch_outputs(image_outputs, getattr(self, "_active_source_files", ()))
+                self.preview_widget.refresh_output_gallery(highlight_path=image_outputs[0])
         else:
             self.log_output.appendPlainText(f"\n[ERROR] {summary}")
             self.statusBar().showMessage("Tool execution finished with errors.")
@@ -381,12 +407,11 @@ class USIMMainWindow(QMainWindow):
                     pass
         self._update_undo_button_ui()
         self.preview_widget.clear_preview()
-        self.preview_widget.clear_filmstrip()
+        self.preview_widget.refresh_output_gallery()
         self.log_output.appendPlainText(
             f"[Undo] Reverted '{entry['tool_alias']}' — removed {deleted} file(s)."
         )
         self.statusBar().showMessage(f"Undo complete: deleted {deleted} file(s) from '{entry['tool_alias']}'.")
-
 
     def _on_undo_last_run_clicked(self):
         if not self.run_history or (self.active_worker and self.active_worker.isRunning()):
@@ -454,7 +479,7 @@ class USIMMainWindow(QMainWindow):
 
         self.file_list = FileQueueListWidget()
         self.file_list.files_dropped.connect(self._handle_paths_added)
-        self.file_list.currentItemChanged.connect(self._on_file_selected)
+        self.file_list.itemClicked.connect(self._on_queue_item_clicked)
         self.file_list.itemSelectionChanged.connect(self._update_queue_status_label)
         QShortcut(QKeySequence(Qt.Key.Key_Delete), self.file_list).activated.connect(self._on_remove_selected_files)
 
@@ -465,7 +490,8 @@ class USIMMainWindow(QMainWindow):
         self.btn_clear_files = QPushButton("Clear")
         self.btn_clear_files.clicked.connect(self._on_clear_files)
         self.btn_deselect = QPushButton("Deselect")
-        self.btn_deselect.clicked.connect(self.file_list.clearSelection)
+        self.btn_deselect.clicked.connect(self._on_deselect_all_clicked)
+
 
         file_btn_row = QHBoxLayout()
         file_btn_row.addWidget(self.btn_add_files)
@@ -477,7 +503,6 @@ class USIMMainWindow(QMainWindow):
         left_layout.addWidget(self.queue_count_label)
         left_layout.addWidget(self.file_list)
         left_layout.addLayout(file_btn_row)
-
         # Center Panel
         center_panel = QFrame()
         center_panel.setObjectName("Panel")
@@ -486,6 +511,7 @@ class USIMMainWindow(QMainWindow):
         center_title.setObjectName("SectionTitle")
 
         self.preview_widget = ImagePreviewWidget()
+        self.preview_widget.selection_cleared_requested.connect(self.file_list.clearSelection)
         self.tool_desc_label = QLabel("Select a tool on the right to view its details.")
         self.tool_desc_label.setObjectName("MutedText")
         self.tool_desc_label.setWordWrap(True)
@@ -504,6 +530,15 @@ class USIMMainWindow(QMainWindow):
         right_panel = QFrame()
         right_panel.setObjectName("Panel")
         right_layout = QVBoxLayout(right_panel)
+
+        top_tools_row = QHBoxLayout()
+        self.btn_pipeline_builder = QPushButton("🛠 Pipeline Builder")
+        self.btn_pipeline_builder.clicked.connect(self._open_pipeline_builder)
+        self.btn_open_output = QPushButton("📂 Output Folder")
+        self.btn_open_output.clicked.connect(self._open_output_folder)
+        top_tools_row.addWidget(self.btn_pipeline_builder)
+        top_tools_row.addWidget(self.btn_open_output)
+
         right_title = QLabel("Tools & Pipelines")
         right_title.setObjectName("SectionTitle")
 
@@ -520,16 +555,13 @@ class USIMMainWindow(QMainWindow):
         self.btn_run_action = QPushButton("▶ Configure & Run Tool")
         self.btn_run_action.setObjectName("PrimaryButton")
         self.btn_run_action.clicked.connect(self._on_run_or_cancel_clicked)
-        
-        self.btn_pipeline_builder = QPushButton("🛠 Pipeline Builder")
-        self.btn_pipeline_builder.clicked.connect(self._open_pipeline_builder)
-        right_layout.addWidget(self.btn_pipeline_builder)
 
         self.btn_undo_run = QPushButton("↩ Undo Last Run (Empty)")
         self.btn_undo_run.setEnabled(False)
         self.btn_undo_run.clicked.connect(self._on_undo_last_run_clicked)
         QShortcut(QKeySequence("Ctrl+Z"), self).activated.connect(self._on_undo_last_run_clicked)
 
+        right_layout.addLayout(top_tools_row)
         right_layout.addWidget(right_title)
         right_layout.addWidget(self.category_combo)
         right_layout.addWidget(self.tool_list)
