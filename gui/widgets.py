@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import (
     QFrame,
 )
 from PyQt6.QtCore import Qt, pyqtSignal, QSize, QFileSystemWatcher, QTimer
-from PyQt6.QtGui import QPixmap, QPainter, QIcon
+from PyQt6.QtGui import QPixmap, QPainter, QIcon, QPixmapCache 
 
 class FileQueueListWidget(QListWidget):
     """Custom QListWidget supporting external Drag & Drop of image files and folders."""
@@ -222,12 +222,33 @@ class ImagePreviewWidget(QWidget):
         self._source_files = []
         self._output_dir = None
         self._last_batch_outputs = []
-        self._dir_watcher = QFileSystemWatcher(self)
-        self._dir_watcher.directoryChanged.connect(
-            lambda _path: QTimer.singleShot(150, self._on_watched_dir_changed)
-        )
+        self._last_dir_snapshot = None
+
+        self._poll_timer = QTimer(self)
+        self._poll_timer.setInterval(2000)
+        self._poll_timer.timeout.connect(self._check_output_dir_changes)
+        self._poll_timer.start()
+
         self._init_ui()
         
+    def _check_output_dir_changes(self):
+        """Lightweight 2s polling check that works reliably even inside OneDrive folders."""
+        if not self._output_dir or not os.path.isdir(self._output_dir):
+            if self._last_dir_snapshot:
+                self._last_dir_snapshot = None
+                self.clear_filmstrip()
+            return
+
+        current_snapshot = tuple(sorted(os.listdir(self._output_dir)))
+        if current_snapshot != self._last_dir_snapshot:
+            self._last_dir_snapshot = current_snapshot
+            self.refresh_output_gallery()
+            if self._active_single_path and not os.path.exists(self._active_single_path):
+                self.clear_preview()
+            elif self._active_compare_pair and any(not os.path.exists(p) for p in self._active_compare_pair):
+                self.clear_preview()
+    
+    
     def _on_watched_dir_changed(self):
         """Automatically syncs the gallery 150ms after filesystem changes settle."""
         self.refresh_output_gallery()
@@ -345,16 +366,10 @@ class ImagePreviewWidget(QWidget):
         layout.addWidget(self.filmstrip_box)
 
     def set_project_context(self, source_files, output_dir):
-        """Updates known source files and output directory, attaching a live filesystem watcher."""
+        """Updates known source files and output directory, resetting snapshot for live sync."""
         self._source_files = [p for p in source_files if p]
         self._output_dir = output_dir
-
-        watched = self._dir_watcher.directories()
-        if watched:
-            self._dir_watcher.removePaths(watched)
-        if output_dir and os.path.isdir(output_dir):
-            self._dir_watcher.addPath(output_dir)
-
+        self._last_dir_snapshot = None
         self.refresh_output_gallery()
 
     def _on_fit_clicked(self):
@@ -535,17 +550,25 @@ class ImagePreviewWidget(QWidget):
         self.refresh_output_gallery()
 
     def refresh_output_gallery(self, highlight_path=None):
-        """Scans self._output_dir for all existing output images and populates the filmstrip."""
+        """Scans self._output_dir for all existing, readable output images and populates the filmstrip."""
         valid_exts = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif", ".gif", ".ico")
         if not self._output_dir or not os.path.isdir(self._output_dir):
             self.clear_filmstrip()
             return
 
+        QPixmapCache.clear()
+
         found_files = []
         for fname in os.listdir(self._output_dir):
             full_p = os.path.join(self._output_dir, fname)
-            if os.path.exists(full_p) and os.path.isfile(full_p) and fname.lower().endswith(valid_exts):
+            if not fname.lower().endswith(valid_exts):
+                continue
+            try:
+                with open(full_p, "rb") as probe:
+                    probe.read(1)
                 found_files.append(full_p)
+            except OSError:
+                continue
 
         found_files.sort(key=lambda p: os.path.getmtime(p))
 

@@ -25,7 +25,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
 )
-from PyQt6.QtCore import Qt, QUrl
+from PyQt6.QtCore import Qt, QUrl, QEvent
 from PyQt6.QtGui import QKeySequence, QShortcut, QDesktopServices, QIcon
 
 from scripts.paths import PROJECTS_DIR
@@ -75,6 +75,14 @@ class USIMMainWindow(QMainWindow):
             app.setStyleSheet(qss)
         else:
             self.setStyleSheet(qss)
+            
+    def changeEvent(self, event):
+        """Syncs the output gallery whenever the user switches back to the USIM Studio window."""
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowActivate:
+            if hasattr(self, "preview_widget"):
+                self.preview_widget._check_output_dir_changes()
+
 
     def _open_setup_dialog(self):
         """Opens the Appearance & Font Setup dialog."""
