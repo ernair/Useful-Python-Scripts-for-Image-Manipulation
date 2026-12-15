@@ -22,5 +22,12 @@
             "batch_trim.py {file} --percent 10 --square -r",
             "batch_ico.py {file}"
         ]
+    },
+    "svg_to_ico": {
+        "description": "Custom user workflow",
+        "steps": [
+            "batch_vector_export.py {file} -s 1.0 -p 1-1",
+            "batch_ico.py {file}"
+        ]
     }
 }

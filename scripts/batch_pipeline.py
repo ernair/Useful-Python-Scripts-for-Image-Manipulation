@@ -219,7 +219,8 @@ def run_pipeline(pipeline_name, target_input, list_mode, save_mode, delete_mode,
     if tag:
         resolved_tag = clean_key if tag.strip().lower() == 'auto' else tag.strip()
 
-    valid_extensions = ('.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tiff', '.tif', '.gif')
+    valid_extensions = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif", ".gif", ".svg", ".pdf")
+
     current_dir = os.getcwd()
     script_dir = get_script_dir()
     files_to_process = tuple()

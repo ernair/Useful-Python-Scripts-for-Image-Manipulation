@@ -1,14 +1,12 @@
 """
-Batch & Single SVG & PDF to Raster Exporter (via Click & PyMuPDF)
-=================================================================
-Renders scalable vector graphics (.svg) and PDF pages (.pdf) into crisp, 
-high-resolution raster images (PNG, WebP, or JPG). Supports custom scale 
-multipliers (--scale), safe max-dimension clamping (--max-dim), PDF page 
-selection (--pages: 'all', '1', '1-3,5'), and transparent or solid background 
-fill (--bg).
+Batch & Single SVG & PDF to Raster Exporter (via Click, resvg-py & PyMuPDF)
+===========================================================================
+Renders scalable vector graphics (.svg) using the high-precision Rust-based 
+'resvg-py' engine (preserving complex gradients, filters, and masks) and PDF 
+documents (.pdf) via 'PyMuPDF' into crisp PNG, WebP, or JPG raster images.
 
 Prerequisites:
-    pip install pymupdf Pillow click
+    pip install resvg-py pymupdf Pillow click
 
 Usage:
     python batch_vector_export.py <target_input> [options]
@@ -24,6 +22,12 @@ import io
 import click
 import pymupdf
 from PIL import Image, ImageColor
+
+try:
+    import resvg_py
+    HAS_RESVG = True
+except ImportError:
+    HAS_RESVG = False
 
 def resolve_bg_rgba(bg_spec):
     """Converts 'transparent' or any CSS/hex color into an RGBA tuple."""
@@ -68,12 +72,62 @@ def parse_page_selection(pages_spec, total_pages):
 
     return tuple(sorted(selected))
 
-def render_document_pages(file_path, out_format, scale, max_dim, pages_spec, bg_rgba):
-    """Renders SVG or PDF pages to raster files and returns count of exported images."""
-    base_name, orig_ext = os.path.splitext(os.path.basename(file_path))
-    is_pdf = orig_ext.lower() == ".pdf"
-    use_alpha = (bg_rgba[3] == 0) and (out_format in ("png", "webp"))
+def save_rendered_rgba(rgba, out_name, out_format, bg_rgba):
+    """Composites optional solid background and saves RGBA image in target format."""
+    if bg_rgba[3] == 255:
+        bg_canvas = Image.new("RGBA", rgba.size, bg_rgba)
+        bg_canvas.paste(rgba, (0, 0), rgba)
+        rgba = bg_canvas
 
+    if os.path.exists(out_name):
+        os.remove(out_name)
+
+    if out_format == "jpg":
+        rgb_final = Image.new("RGB", rgba.size, (255, 255, 255) if bg_rgba[3] == 0 else bg_rgba[:3])
+        rgb_final.paste(rgba, (0, 0), rgba)
+        rgb_final.save(out_name, format="JPEG", quality=95)
+    elif out_format == "webp":
+        rgba.save(out_name, format="WEBP", quality=92, method=6)
+    else:
+        rgba.save(out_name, format="PNG")
+
+    click.secho(f"  -> Exported: {out_name} ({rgba.width}x{rgba.height} px)", fg="cyan")
+
+def render_svg_with_resvg(file_path, out_format, scale, max_dim, bg_rgba):
+    """Renders an SVG file with full gradient/filter fidelity using resvg-py."""
+    base_name = os.path.splitext(os.path.basename(file_path))[0]
+    out_name = f"{base_name}.{out_format}"
+
+    # Render at 1x first to determine intrinsic SVG dimensions
+    base_png = resvg_py.svg_to_bytes(svg_path=file_path)
+    with Image.open(io.BytesIO(base_png)) as probe_img:
+        orig_w, orig_h = probe_img.size
+
+    effective_scale = scale
+    max_side = max(orig_w * scale, orig_h * scale)
+    if max_side > max_dim and max(orig_w, orig_h) > 0:
+        effective_scale = float(max_dim) / max(orig_w, orig_h)
+        click.secho(
+            f"  -> Clamped scale from {scale}x to {effective_scale:.2f}x (max dimension: {max_dim} px).",
+            fg="yellow",
+        )
+
+    target_w = max(1, int(round(orig_w * effective_scale)))
+    rendered_bytes = resvg_py.svg_to_bytes(svg_path=file_path, width=target_w)
+    with Image.open(io.BytesIO(rendered_bytes)) as rendered_img:
+        save_rendered_rgba(rendered_img.convert("RGBA"), out_name, out_format, bg_rgba)
+    return 1
+
+def render_document_pages(file_path, out_format, scale, max_dim, pages_spec, bg_rgba):
+    """Renders SVG (via resvg-py) or PDF pages (via PyMuPDF) to raster files."""
+    base_name, orig_ext = os.path.splitext(os.path.basename(file_path))
+    is_svg = orig_ext.lower() == ".svg"
+    is_pdf = orig_ext.lower() == ".pdf"
+
+    if is_svg and HAS_RESVG:
+        return render_svg_with_resvg(file_path, out_format, scale, max_dim, bg_rgba)
+
+    use_alpha = (bg_rgba[3] == 0) and (out_format in ("png", "webp"))
     doc = pymupdf.open(file_path)
     exported = 0
     try:
@@ -104,36 +158,18 @@ def render_document_pages(file_path, out_format, scale, max_dim, pages_spec, bg_
             png_bytes = pix.tobytes("png")
 
             with Image.open(io.BytesIO(png_bytes)) as rendered_img:
-                rgba = rendered_img.convert("RGBA")
-
-                if bg_rgba[3] == 255:
-                    bg_canvas = Image.new("RGBA", rgba.size, bg_rgba)
-                    bg_canvas.paste(rgba, (0, 0), rgba)
-                    rgba = bg_canvas
-
                 if is_pdf and (total_pages > 1 or len(page_indices) > 1 or pages_spec.strip().lower() != "1"):
                     out_name = f"{base_name}_page_{p_idx + 1:03d}.{out_format}"
                 else:
                     out_name = f"{base_name}.{out_format}"
 
-                if os.path.exists(out_name):
-                    os.remove(out_name)
-
-                if out_format == "jpg":
-                    rgb_final = Image.new("RGB", rgba.size, (255, 255, 255) if bg_rgba[3] == 0 else bg_rgba[:3])
-                    rgb_final.paste(rgba, (0, 0), rgba)
-                    rgb_final.save(out_name, format="JPEG", quality=95)
-                elif out_format == "webp":
-                    rgba.save(out_name, format="WEBP", quality=92, method=6)
-                else:
-                    rgba.save(out_name, format="PNG")
-
-                click.secho(f"  -> Exported: {out_name} ({rgba.width}x{rgba.height} px)", fg="cyan")
+                save_rendered_rgba(rendered_img.convert("RGBA"), out_name, out_format, bg_rgba)
                 exported += 1
     finally:
         doc.close()
 
     return exported
+
 # --- CLICK CLI CONFIGURATION ---
 
 @click.command()
@@ -147,8 +183,8 @@ def render_document_pages(file_path, out_format, scale, max_dim, pages_spec, bg_
 def export_vectors(target_input, out_format, scale, max_dim, pages, bg, force):
     """Single & Bulk SVG and PDF to Raster Exporter.
 
-    Renders scalable vector graphics (.svg) and PDF documents (.pdf) into 
-    crisp PNG, WebP, or JPG images with custom scale multipliers and page selection.
+    Renders scalable vector graphics (.svg) via resvg-py and PDF documents (.pdf) 
+    via PyMuPDF into crisp PNG, WebP, or JPG images.
     """
     try:
         bg_rgba = resolve_bg_rgba(bg)
@@ -184,7 +220,8 @@ def export_vectors(target_input, out_format, scale, max_dim, pages, bg, force):
             return
         files_to_process = (target_input,)
 
-    click.echo(f"\n--- Rendering Vectors/PDFs (Format: {fmt.upper()} | Scale: {scale}x | Max Dim: {max_dim}px | Pages: {pages} | BG: {bg}) ---")
+    engine_tag = "resvg-py + PyMuPDF" if HAS_RESVG else "PyMuPDF"
+    click.echo(f"\n--- Rendering Vectors/PDFs [{engine_tag}] (Format: {fmt.upper()} | Scale: {scale}x | Max Dim: {max_dim}px) ---")
     total_exported = 0
 
     for file_name in files_to_process:

@@ -2,7 +2,8 @@
 
 A unified, modular Python toolkit and **PyQt6 Desktop Studio** for high-efficiency single-image and bulk batch processing, format conversion, optimization, metadata privacy stripping, computer vision face anonymization, workflow pipelines, and SQLite script vault recovery.
 
-All CLI scripts support both **single-file targeting** and **folder-wide batch processing (`all`)**, powered by `Click`, `Pillow`, `OpenCV`, `PyMuPDF`, and `PyQt6`.
+All CLI scripts support both **single-file targeting** and **folder-wide batch processing (`all`)**, powered by `Click`, `Pillow`, `OpenCV`, `resvg-py`, `PyMuPDF`, and `PyQt6`.
+
 
 ---
 
@@ -46,7 +47,7 @@ launch_usim.bat
 2. Install the required dependencies:
 
 ```bash
-pip install Pillow click opencv-python numpy pymupdf PyQt6
+pip install Pillow click opencv-python numpy resvg-py pymupdf PyQt6
 ```
 
 ---
@@ -172,7 +173,7 @@ python batch_flip.py <target_input> [-m horizontal|vertical|both] [-f]
 ```
 
 ### 21. `batch_vector_export.py` (SVG & PDF to Raster Exporter)
-Renders scalable vector graphics (`.svg`) and PDF pages (`.pdf`) into crisp PNG, WebP, or JPG raster images via `PyMuPDF` with custom scaling (`--scale`), safe max-dimension clamping (`--max-dim`), and PDF page selection (`--pages`).
+Renders scalable vector graphics (`.svg`) and PDF pages (`.pdf`) into crisp PNG, WebP, or JPG raster images via `resvg-py` and `PyMuPDF` with custom scaling (`--scale`), safe max-dimension clamping (`--max-dim`), and PDF page selection (`--pages`).
 ```bash
 python batch_vector_export.py <target_input> [--format png|webp|jpg] [-s SCALE] [--max-dim MAX_DIM] [-p PAGES] [-b BG] [-f]
 ```
@@ -205,5 +206,6 @@ Useful-Scripts-for-Image-Manipulation/
 ├── models/                     # Bundled YuNet ONNX face detection model
 ├── database/                   # Local SQLite script backup vault (scripts_backup.db)
 ├── projects/                   # User project workspaces (project.json + output/)
+├── assets/                     # Application icons & brand vector/raster assets (usim_logo.ico/.svg/.png)
 └── docs/                       # Reference guides (Digital_Image_File_Formats_Guide.pdf)
 ```

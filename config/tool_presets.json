@@ -28,12 +28,13 @@
         "quality": 90
     },
     "batch_pipeline": {
-        "pipeline_name": "testi1",
+        "_remember_enabled": false,
+        "pipeline_name": "svg_to_ico",
         "save_mode": false,
         "delete_mode": false,
         "desc": "",
         "tag": "",
-        "keep_temp": false
+        "keep_temp": true
     },
     "batch_rotate": {
         "angle": 90.0,

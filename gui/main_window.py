@@ -26,7 +26,7 @@ from PyQt6.QtWidgets import (
     QPlainTextEdit,
 )
 from PyQt6.QtCore import Qt, QUrl
-from PyQt6.QtGui import QKeySequence, QShortcut, QDesktopServices
+from PyQt6.QtGui import QKeySequence, QShortcut, QDesktopServices, QIcon
 
 from scripts.paths import PROJECTS_DIR
 from gui.theme_manager import ThemeManager
@@ -54,6 +54,13 @@ class USIMMainWindow(QMainWindow):
         self._active_source_files = []
 
         self.setWindowTitle("USIM Studio — Image Manipulation Suite")
+        icon_path = os.path.join(
+         os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+         "assets",
+         "usim_logo.ico",
+        )
+        if os.path.exists(icon_path):
+            self.setWindowIcon(QIcon(icon_path))
         self.resize(1320, 820)
         self.setMinimumSize(980, 640)
 
