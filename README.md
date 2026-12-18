@@ -9,7 +9,7 @@ All CLI scripts support both **single-file targeting** and **folder-wide batch p
 
 ## 🖥️ USIM Studio (PyQt6 Desktop GUI)
 
-In addition to standalone CLI usage, the entire 21-tool suite can be launched as a modern PyQt6 desktop application (**USIM Studio**):
+In addition to standalone CLI usage, the entire 22-tool suite can be launched as a modern PyQt6 desktop application (**USIM Studio**):
 
 ```bash
 # Launch via Python
@@ -52,7 +52,7 @@ pip install Pillow click opencv-python numpy resvg-py pymupdf PyQt6
 
 ---
 
-## 🧰 Included Tools (21 Scripts)
+## 🧰 Included Tools (22 Scripts)
 
 ### 1. `batch_ico.py` (Windows Icon Generator)
 Converts images into multi-resolution Windows `.ico` files (`16x16` up to `256x256`) with optional square canvas padding and custom background fill.
@@ -178,6 +178,18 @@ Renders scalable vector graphics (`.svg`) and PDF pages (`.pdf`) into crisp PNG,
 python batch_vector_export.py <target_input> [--format png|webp|jpg] [-s SCALE] [--max-dim MAX_DIM] [-p PAGES] [-b BG] [-f]
 ```
 
+### 22. `batch_perspective.py` (Perspective & Screen Rectifier)
+Automatically detects skewed rectangular surfaces (monitors, documents, signs) using OpenCV convex hull contour analysis and rectifies keystone perspective distortion into a straight, front-facing rectangle, or applies manual 4-corner (`--corners`) and synthetic 3D tilt (`--tilt-x`, `--tilt-y`) transformations.
+```bash
+python batch_perspective.py <target_input> [--auto-rect|--no-auto-rect] [-c CORNERS] [--inset PX] [--tilt-x F] [--tilt-y F] [-b BG] [-f]
+
+# Examples:
+python batch_perspective.py monitor.jpg --auto-rect --inset 8
+python batch_perspective.py scan.png --corners "44,92 980,105 972,880 62,865"
+python batch_perspective.py all --tilt-x 0.15 --bg transparent -f
+```
+
+
 ---
 
 ## 🔗 Workflow Pipelines (`batch_pipeline.py`)
@@ -201,7 +213,7 @@ Useful-Scripts-for-Image-Manipulation/
 ├── main_gui.py                 # USIM Studio PyQt6 entry point (Single Instance)
 ├── launch_usim.bat             # Windows GUI launcher (no console window)
 ├── gui/                        # Modular PyQt6 interface, OOP engine facade, QThread workers & themes
-├── scripts/                    # 21 Click CLI batch_*.py tools + batch_pipeline.py + paths.py
+├── scripts/                    # 22 Click CLI batch_*.py tools + batch_pipeline.py + paths.py
 ├── config/                     # JSON configs (tools_catalog, tool_presets, pipelines, colors, gui_settings)
 ├── models/                     # Bundled YuNet ONNX face detection model
 ├── database/                   # Local SQLite script backup vault (scripts_backup.db)
